@@ -3,7 +3,10 @@
 Aplicación Full Stack para un foro de **Informática**: frontend en **Angular** y backend en microservicios
 Spring Boot con Oracle Autonomous Database (Oracle Cloud).
 
-Asignatura: Desarrollo Full Stack III (DSY2205) — Evaluación Sumativa 2 (continúa la Sumativa 1).
+Asignatura: Desarrollo Full Stack III (DSY2205) — Evaluación Sumativa 3 (continúa las Sumativas 1 y 2).
+
+> **Sumativa 3:** el frontend ahora consume los tres microservicios, tiene pruebas unitarias con Vitest
+> (cobertura sobre 95%) y se analiza con SonarQube local. Ver la sección [Sumativa 3](#sumativa-3-integración-pruebas-unitarias-y-sonarqube).
 
 ## Microservicios
 
@@ -28,7 +31,7 @@ Los tres comparten una misma base de datos Oracle. Las tablas se separan por pre
 ```
 foros-en-linea/
 ├── config/
-│   └── oracle.properties.example       # Plantilla de conexión
+│   └── oracle.properties.example       # Plantilla de conexión (oracle.properties y el Wallet no van a git)
 ├── sql/
 │   ├── 00_crear_usuario_app.sql.example # Plantilla: crea el usuario FORO_APP
 │   └── 01_esquema_y_datos.sql           # Tablas y datos de prueba
@@ -38,7 +41,7 @@ foros-en-linea/
 ├── ms-usuarios/                         # Microservicio de usuarios
 ├── ms-foro/                             # Microservicio de foro
 ├── ms-moderacion/                       # Microservicio de moderación (generado con el arquetipo)
-└── frontend/                            # Aplicación Angular (TecnoForo)
+└── frontend/                            # Aplicación Angular (TecnoForo) + pruebas + sonar-project.properties
 ```
 
 Cada microservicio sigue la misma organización por capas:
@@ -105,6 +108,8 @@ El estado `BANEADO` queda reservado para un futuro microservicio de moderación.
 |---|---|---|---|
 | `POST` | `/api/usuarios` | Público | Registro; el usuario nuevo siempre queda con rol `USUARIO` |
 | `GET` | `/api/auth/login` | Autenticado | Valida las credenciales y devuelve los datos y el rol del usuario |
+| `POST` | `/api/auth/recuperacion` | Público | Recuperar contraseña, paso 1: genera un código de 6 dígitos (correo simulado: el código viene en la respuesta, vence en 10 minutos) |
+| `POST` | `/api/auth/recuperacion/confirmar` | Público | Paso 2: `{ email, codigo, password }` valida el código y cambia la clave |
 | `GET` | `/api/usuarios` | ADMIN | Lista todos los usuarios, incluidos los deshabilitados |
 | `GET` | `/api/usuarios/{id}` | El propio usuario o ADMIN | Ver un usuario |
 | `PUT` | `/api/usuarios/{id}` | El propio usuario o ADMIN | Modificar email, nombre o clave; solo ADMIN cambia `rol` y `activo` |
@@ -229,19 +234,29 @@ Todos los errores, incluidos los de seguridad, responden con el mismo formato JS
 
 ### 1. Base de datos
 
-En Oracle Cloud, abrir la base de datos → **Database actions → SQL** como `ADMIN`.
-Pegar cada script en el editor y ejecutarlo con **Run Script** (F5):
+En la Sumativa 3 se usa la Oracle Autonomous Database entregada por el profesor, con el usuario `CESAR`
+(Wallet `Wallet_BTJOWHCMGWJBQTNV`, servicio `btjowhcmgwjbqtnv_tp`). Las tablas se crean en el esquema de ese usuario.
 
-1. `sql/00_crear_usuario_app.sql` — se obtiene copiando la plantilla `.example` y escribiendo la clave real. Está excluido del repositorio.
-2. `sql/01_esquema_y_datos.sql` — al final muestra la cantidad de registros por tabla.
+Conectarse con el Wallet como `CESAR` desde **SQL Developer**, la extensión **Oracle SQL Developer para VS Code**
+o **SQLcl**, y ejecutar `sql/01_esquema_y_datos.sql` completo (*Run Script*, F5). Al final muestra la cantidad
+de registros por tabla (2, 5, 6, 7 y 12). El script se puede volver a ejecutar: solo borra y recrea sus 5 tablas.
 
-Los microservicios se conectan con el usuario `FORO_APP`, que solo puede conectarse y trabajar sobre sus propias tablas. No se usa `ADMIN` desde la aplicación.
+Con SQLcl (Windows, desde la carpeta del proyecto):
+
+```bat
+set TNS_ADMIN=%CD%\config\Wallet_BTJOWHCMGWJBQTNV
+sql CESAR@btjowhcmgwjbqtnv_tp
+SQL> @sql/01_esquema_y_datos.sql
+```
+
+Con una base propia: crear primero el usuario de la aplicación con `sql/00_crear_usuario_app.sql` (como `ADMIN`,
+desde la plantilla `.example`) y luego ejecutar `01_esquema_y_datos.sql` conectado con ese usuario.
 
 ### 2. Conexión
 
 1. Descargar el Wallet de la base (*Database connection → Download wallet*) y descomprimirlo dentro de `config/`.
 2. Copiar `config/oracle.properties.example` como `config/oracle.properties`.
-3. Completar el nombre del servicio (`_tp` del archivo `tnsnames.ora`), el nombre de la carpeta del Wallet y la clave de `FORO_APP`.
+3. Completar el nombre del servicio (`_tp` del archivo `tnsnames.ora`), el nombre de la carpeta del Wallet, el usuario y su clave.
 
 `config/oracle.properties`, el Wallet y `sql/00_crear_usuario_app.sql` están excluidos del repositorio por `.gitignore`.
 
@@ -252,7 +267,7 @@ Los microservicios se conectan con el usuario `FORO_APP`, que solo puede conecta
 Cada microservicio se ejecuta **desde su propia carpeta** (la ruta al Wallet es relativa a ella):
 
 ```bash
-cd ms-usuarios          # o ms-foro
+cd ms-usuarios          # o ms-foro, o ms-moderacion
 
 # Windows
 mvnw.cmd spring-boot:run
@@ -330,14 +345,14 @@ cd ms-moderacion
 
 ## Frontend Angular: TecnoForo
 
-En `frontend/`. Angular 22 + Bootstrap 5 + Bootstrap Icons. En esta entrega **no se comunica con los
-microservicios**: los datos viven en listas estáticas de Angular (`src/app/datos/datos-iniciales.ts`),
-con los mismos registros de prueba del script SQL.
+En `frontend/`. Angular 22 + Bootstrap 5 + Bootstrap Icons. Desde la Sumativa 3 **toda la información
+viene de los microservicios** por HTTP (ver la sección Sumativa 3). Primero se levantan los tres
+microservicios y después:
 
 ```bash
 cd frontend
 npm install
-npm start        # http://localhost:4200
+npm start        # http://localhost:4200 (el proxy envía /api a los puertos 8081, 8082 y 8083)
 ```
 
 Usuarios de prueba: `admin` / `Admin#2026` (ADMIN) y `jperez` / `Usuario#2026` (USUARIO).
@@ -379,8 +394,8 @@ Además se valida:
 - Fecha de nacimiento: edad mínima de 14 años y no futura.
 - Contraseña: la confirmación debe coincidir.
 - Aceptar las normas del foro.
-- Título del tema: entre 10 y 150 caracteres. Contenido: entre 20 y 4000.
-- Comentario: entre 2 y 2000 caracteres.
+- Título del tema: entre 10 y 150 caracteres. Contenido: entre 20 y 2000 (igual que el backend).
+- Comentario: entre 2 y 1000 caracteres (igual que el backend).
 - Ningún texto puede contener solo espacios.
 - Código de recuperación: 6 dígitos.
 
@@ -394,20 +409,130 @@ tablas se ocultan en pantallas pequeñas (`d-none d-md-table-cell`) y hay ajuste
 
 - **Facade** (`src/app/facade/foro.facade.ts`): los componentes solo hablan con `ForoFacade`, que concentra
   la lógica de negocio (sesión, permisos por rol, publicar, comentar, moderar). Los componentes no conocen
-  las listas ni los stores. Cuando el frontend se conecte al backend, solo cambiará el interior del facade.
-  Sus métodos se agrupan igual que los microservicios: usuarios, foro y moderación.
+  los stores ni HttpClient. Sus métodos se agrupan igual que los microservicios: usuarios, foro y moderación,
+  y cada uno devuelve un `Observable<Resultado>` que nunca falla (los errores llegan como mensaje).
 - **Observer** (`src/app/servicios/*.store.ts`): los stores guardan las listas en *signals*. Cada cambio
   crea una lista nueva y todas las vistas que la observan se actualizan solas: contadores, listados y
   panel de moderación.
 - **Singleton**: los stores y el facade son servicios `providedIn: 'root'`, con una sola instancia en
   toda la aplicación.
 - **Guard** (`src/app/guards/guards.ts`): controla el acceso a las rutas según la sesión y el rol.
+- **Interceptor / Chain of Responsibility** (`src/app/interceptores/`): cada petición HTTP pasa por
+  `authInterceptor` (agrega las credenciales) y `erroresInterceptor` (traduce los errores a mensajes).
 
 ```
-Componentes (páginas) ──> ForoFacade ──> UsuariosStore / ForoStore (signals) ──> datos-iniciales.ts
+Páginas ──> ForoFacade ──> UsuariosApi / ForoApi / ModeracionApi ──> interceptores ──> proxy ──> ms-usuarios / ms-foro / ms-moderacion
+                 │
+                 └──> Stores (signals: listas que observan las páginas) + SesionService
 ```
 
 ## Estrategia de ramas
 
 Se usa **Trunk Based Development**: `main` es la rama principal y cada cambio se hace en una rama corta
 `feature/*` que se integra a `main` con merge (`feature/arquetipo`, `feature/ms-moderacion`, `feature/frontend`).
+En la Sumativa 3: `feature/backend-ajustes`, `feature/frontend-api`, `feature/pruebas-unitarias` y `feature/sonarqube`.
+
+---
+
+# Sumativa 3: integración, pruebas unitarias y SonarQube
+
+## Qué cambió
+
+| Parte | Cambio |
+|---|---|
+| Frontend | Se eliminaron los datos estáticos: todo se lee y se guarda en los microservicios por HTTP |
+| ms-usuarios | Recuperar contraseña en dos pasos (`/api/auth/recuperacion` y `/confirmar`) |
+| Los 3 microservicios y el arquetipo | El 401 no envía `WWW-Authenticate` cuando la petición trae `X-Requested-With: XMLHttpRequest` (así el navegador no abre su ventana de login); Postman sigue igual. Pool de 3 conexiones (la base es compartida) |
+| `sql/01_esquema_y_datos.sql` | Corre en el esquema del usuario conectado (ya no fija `FORO_APP`) |
+| Frontend | Pruebas unitarias con Vitest y cobertura LCOV para SonarQube |
+
+## Integración Angular ↔ microservicios
+
+El servidor de desarrollo de Angular usa `frontend/proxy.conf.json`: el navegador solo habla con
+`localhost:4200` y el proxy reenvía cada ruta al microservicio que corresponde (no hace falta CORS).
+
+| Ruta | Microservicio |
+|---|---|
+| `/api/auth`, `/api/usuarios` | ms-usuarios (8081) |
+| `/api/categorias`, `/api/temas`, `/api/comentarios` | ms-foro (8082) |
+| `/api/moderacion` | ms-moderacion (8083) |
+
+| Archivo | Rol |
+|---|---|
+| `src/app/api/*-api.service.ts` | Un cliente `HttpClient` por microservicio |
+| `src/app/servicios/sesion.service.ts` | Sesión HTTP Basic en `sessionStorage` (se borra al cerrar la pestaña) |
+| `src/app/interceptores/auth.interceptor.ts` | Agrega `Authorization: Basic ...` y `X-Requested-With` a `/api/**` |
+| `src/app/interceptores/errores.interceptor.ts` | Convierte errores HTTP en mensajes (usa `mensaje` y `detalles` del backend); un 401 con sesión la cierra |
+| `src/app/facade/foro.facade.ts` | Llama a la API, actualiza los stores y devuelve `Observable<Resultado>` |
+| `src/app/servicios/*.store.ts` | Listas en signals (categorías, temas, comentarios, usuarios, moderación) |
+
+Orden para levantar todo (cada uno en su propia terminal):
+
+```bat
+cd ms-usuarios   && mvnw.cmd spring-boot:run
+cd ms-foro       && mvnw.cmd spring-boot:run
+cd ms-moderacion && mvnw.cmd spring-boot:run
+cd frontend      && npm install && npm start
+```
+
+Si los microservicios no están en ejecución, la aplicación muestra un aviso con el botón **Reintentar**.
+
+## Pruebas unitarias (Vitest)
+
+Angular 22 usa **Vitest** como ejecutor de pruebas por defecto (Karma quedó obsoleto desde Angular 21).
+El builder `@angular/build:unit-test` corre las pruebas en `jsdom` y genera la cobertura con V8.
+
+```bash
+cd frontend
+npm test                  # modo observación
+npm run test:coverage     # una vez, con cobertura (coverage/foro-web/index.html y lcov.info)
+```
+
+Hay **133 pruebas** en 12 archivos `*.spec.ts`:
+
+| Qué se prueba | Archivo |
+|---|---|
+| Validadores de formularios (contraseña segura, confirmación, edad, espacios, mensajes) | `validadores/validadores.spec.ts` |
+| Endpoints que llama cada cliente HTTP (`HttpTestingController`) | `api/apis.spec.ts` |
+| Encabezados y traducción de errores | `interceptores/interceptores.spec.ts` |
+| Sesión en `sessionStorage` | `servicios/sesion.service.spec.ts` |
+| Stores, avisos e íconos | `servicios/stores.spec.ts` |
+| Reglas de negocio del facade, con las APIs simuladas (`vi.fn`) | `facade/foro.facade.spec.ts` |
+| Guards por rol | `guards/guards.spec.ts` |
+| Cada página: formularios válidos e inválidos, éxito y error del backend | `paginas/*.spec.ts` |
+| Menú, aviso de backend caído, rutas protegidas | `app.spec.ts`, `app.config.spec.ts` |
+
+Los datos y simulaciones de prueba están en `src/testing/` (no cuentan para la cobertura).
+El umbral mínimo es **80%** en sentencias, ramas, funciones y líneas: si baja, `npm run test:coverage` falla.
+
+Cobertura obtenida: **97,6% de sentencias, 99,0% de ramas, 94,5% de funciones y 99,8% de líneas.**
+
+## SonarQube local (sin Docker)
+
+1. Instalar **Java 21** (el mismo de los microservicios sirve) y descargar **SonarQube Community Build** (zip) desde
+   <https://www.sonarsource.com/products/sonarqube/downloads/>.
+2. Descomprimir en una ruta corta, por ejemplo `C:\sonarqube`, y ejecutar
+   `C:\sonarqube\bin\windows-x86-64\StartSonar.bat`. Esperar el mensaje *SonarQube is operational*.
+3. Abrir <http://localhost:9000>, entrar con `admin` / `admin` y cambiar la clave.
+4. **Create project → Local project**, clave `tecnoforo-frontend`, rama `main`. Elegir **Locally** y generar
+   un **token**.
+5. En otra terminal:
+
+   ```bat
+   cd frontend
+   npm run test:coverage
+   npx @sonar/scan -Dsonar.token=TU_TOKEN
+   ```
+
+   El scanner lee `frontend/sonar-project.properties` (servidor, fuentes, pruebas y `coverage/foro-web/lcov.info`).
+6. Volver a <http://localhost:9000>: el proyecto muestra **Coverage** sobre 80% y el Quality Gate.
+
+`main.ts` (solo arranca Angular) y `src/app/modelos/` (interfaces sin código) quedan fuera del cálculo de cobertura.
+
+## Usuarios para la demo
+
+| Usuario | Clave | Rol | Para mostrar |
+|---|---|---|---|
+| `admin` | `Admin#2026` | ADMIN | Moderación, gestión de usuarios, eliminar y banear |
+| `jperez` | `Usuario#2026` | USUARIO | Publicar, comentar, perfil, eliminar lo propio |
+| `rmunoz` | `Usuario#2026` | USUARIO deshabilitado | El login lo rechaza |

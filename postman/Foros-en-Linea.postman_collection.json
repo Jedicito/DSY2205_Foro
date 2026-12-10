@@ -683,6 +683,202 @@
             "description": ""
           },
           "response": []
+        },
+        {
+          "name": "15 Recuperar contraseña: pedir código (público)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) { pm.collectionVariables.set(\"codigoRecuperacion\", pm.response.json().codigo); }",
+                  "pm.test(\"Trae un código de 6 dígitos\", function () { pm.expect(pm.response.json().codigo).to.match(/^\\d{6}$/); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUsuarios}}/api/auth/recuperacion",
+              "host": [
+                "{{baseUsuarios}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "recuperacion"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Envío de correo simulado: el código viene en la respuesta y vence en 10 minutos.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"csoto@correo.cl\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "16 Recuperar contraseña: confirmar con el código",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUsuarios}}/api/auth/recuperacion/confirmar",
+              "host": [
+                "{{baseUsuarios}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "recuperacion",
+                "confirmar"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Se deja la misma clave de prueba para no afectar las demás peticiones.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"csoto@correo.cl\",\n  \"codigo\": \"{{codigoRecuperacion}}\",\n  \"password\": \"Usuario#2026\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "17 Reusar el código → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUsuarios}}/api/auth/recuperacion/confirmar",
+              "host": [
+                "{{baseUsuarios}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "recuperacion",
+                "confirmar"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "El código se borra al usarse.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"csoto@correo.cl\",\n  \"codigo\": \"{{codigoRecuperacion}}\",\n  \"password\": \"Usuario#2026\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "18 Recuperar con un correo inexistente → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 404\", function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUsuarios}}/api/auth/recuperacion",
+              "host": [
+                "{{baseUsuarios}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "recuperacion"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"nadie@correo.cl\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
         }
       ]
     },
@@ -2240,6 +2436,10 @@
     {
       "key": "baseModeracion",
       "value": "http://localhost:8083"
+    },
+    {
+      "key": "codigoRecuperacion",
+      "value": ""
     }
   ]
 }
