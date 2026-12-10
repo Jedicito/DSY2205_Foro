@@ -27,6 +27,6 @@ export class App {
   salir(): void {
     this.facade.logout();
     this.avisos.mostrar('Sesión cerrada.', 'info');
-    this.router.navigateByUrl('/');
+    void this.router.navigateByUrl('/');
   }
 }

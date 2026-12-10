@@ -124,7 +124,7 @@ export class RecuperarPage {
         return;
       }
       this.avisos.resultado(r);
-      this.router.navigateByUrl('/login');
+      void this.router.navigateByUrl('/login');
     });
   }
 
