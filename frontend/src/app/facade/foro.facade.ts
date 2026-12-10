@@ -1,309 +1,355 @@
-import { Injectable, computed, inject } from '@angular/core';
-import {
-  Categoria, ComentarioVista, EstadoPublicacion, Resultado, Rol, TemaVista, Usuario,
-} from '../modelos/modelos';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { Observable, catchError, finalize, forkJoin, map, of, switchMap, tap, throwError } from 'rxjs';
+import { ForoApiService } from '../api/foro-api.service';
+import { AccionModeracion, ModeracionApiService, TipoPublicacion } from '../api/moderacion-api.service';
+import { UsuariosApiService } from '../api/usuarios-api.service';
+import { ErrorApi } from '../interceptores/errores.interceptor';
+import { Categoria, Resultado, Rol, Tema } from '../modelos/modelos';
 import { ForoStore } from '../servicios/foro.store';
+import { iconoCategoria } from '../servicios/iconos-categorias';
+import { ModeracionStore } from '../servicios/moderacion.store';
+import { SesionService } from '../servicios/sesion.service';
 import { UsuariosStore } from '../servicios/usuarios.store';
+
+/** Resultado de una acción que además entrega un valor (por ejemplo, el tema creado). */
+export type ResultadoCon<T> = Resultado & { valor?: T };
 
 /**
  * PATRÓN FACADE
  * Única puerta de entrada de los componentes a la lógica de negocio.
- * Los componentes no conocen los stores ni las listas: solo llaman a estos
- * métodos y leen sus signals. Cuando el frontend se conecte a los microservicios,
- * solo cambia el interior del facade (ms-usuarios, ms-foro y ms-moderacion),
- * no los componentes.
+ * Los componentes no conocen HttpClient, los stores ni las URLs: llaman a estos
+ * métodos y leen sus signals.
  *
- * Los métodos se agrupan igual que los microservicios del backend:
- *  - Usuarios   -> ms-usuarios
- *  - Foro       -> ms-foro
- *  - Moderación -> ms-moderacion (solo ADMIN)
+ * Cada método de acción llama al microservicio que corresponde, actualiza el
+ * store (signals) y devuelve un Observable<Resultado> que nunca falla: los
+ * errores llegan como { ok: false, mensaje } listos para mostrar.
+ *
+ *  - Usuarios   -> ms-usuarios   (UsuariosApiService)
+ *  - Foro       -> ms-foro       (ForoApiService)
+ *  - Moderación -> ms-moderacion (ModeracionApiService, solo ADMIN)
  */
 @Injectable({ providedIn: 'root' })
 export class ForoFacade {
 
-  private readonly usuariosStore = inject(UsuariosStore);
+  private readonly usuariosApi = inject(UsuariosApiService);
+  private readonly foroApi = inject(ForoApiService);
+  private readonly moderacionApi = inject(ModeracionApiService);
+  private readonly sesionService = inject(SesionService);
   private readonly foroStore = inject(ForoStore);
+  private readonly usuariosStore = inject(UsuariosStore);
+  private readonly moderacionStore = inject(ModeracionStore);
 
   // ---------------------------------------------------------------
   // Sesión y roles
   // ---------------------------------------------------------------
-  readonly sesion = this.usuariosStore.sesion;
-  readonly autenticado = computed(() => this.sesion() !== null);
-  readonly esAdmin = computed(() => this.sesion()?.rol === 'ADMIN');
+  readonly sesion = this.sesionService.usuario;
+  readonly autenticado = this.sesionService.autenticado;
+  readonly esAdmin = this.sesionService.esAdmin;
 
   // ---------------------------------------------------------------
   // Usuarios (ms-usuarios)
   // ---------------------------------------------------------------
-  login(nombreUsuario: string, password: string): Resultado {
-    const usuario = this.usuariosStore.buscarPorNombre(nombreUsuario);
-    if (!usuario || usuario.password !== password) {
-      return { ok: false, mensaje: 'Usuario o contraseña incorrectos.' };
-    }
-    if (!usuario.activo) {
-      return { ok: false, mensaje: 'Tu cuenta está deshabilitada. Contacta a un administrador.' };
-    }
-    this.usuariosStore.iniciarSesion(usuario.id);
-    return { ok: true, mensaje: `¡Bienvenido, ${usuario.nombreCompleto}!` };
+  login(nombreUsuario: string, password: string): Observable<Resultado> {
+    const nombre = nombreUsuario.trim().toLowerCase();
+    return this.ejecutar(this.usuariosApi.login(nombre, password), usuario => {
+      this.sesionService.iniciar(usuario, nombre, password);
+      return `¡Bienvenido, ${usuario.nombreCompleto}!`;
+    });
   }
 
   logout(): void {
-    this.usuariosStore.cerrarSesion();
+    this.sesionService.cerrar();
+    this.usuariosStore.usuarios.set([]);
   }
 
-  registrar(datos: { nombreUsuario: string; nombreCompleto: string; email: string; password: string }): Resultado {
-    const nombreUsuario = datos.nombreUsuario.trim().toLowerCase();
-    const email = datos.email.trim().toLowerCase();
-    if (this.usuariosStore.buscarPorNombre(nombreUsuario)) {
-      return { ok: false, mensaje: 'El nombre de usuario ya está en uso.' };
-    }
-    if (this.usuariosStore.buscarPorEmail(email)) {
-      return { ok: false, mensaje: 'Ya existe una cuenta con ese correo.' };
-    }
-    const nuevo = this.usuariosStore.agregar({
-      nombreUsuario, email, nombreCompleto: datos.nombreCompleto.trim(), password: datos.password,
+  /** Crea la cuenta (rol USUARIO) e inicia sesión con ella. */
+  registrar(datos: { nombreUsuario: string; nombreCompleto: string; email: string; password: string }): Observable<Resultado> {
+    const nombre = datos.nombreUsuario.trim().toLowerCase();
+    const peticion = this.usuariosApi.registrar({
+      nombreUsuario: nombre,
+      email: datos.email.trim().toLowerCase(),
+      nombreCompleto: datos.nombreCompleto.trim(),
+      password: datos.password,
+    }).pipe(switchMap(() => this.usuariosApi.login(nombre, datos.password)));
+
+    return this.ejecutar(peticion, usuario => {
+      this.sesionService.iniciar(usuario, nombre, datos.password);
+      return 'Cuenta creada correctamente.';
     });
-    this.usuariosStore.iniciarSesion(nuevo.id);
-    return { ok: true, mensaje: 'Cuenta creada correctamente.' };
   }
 
-  /** Paso 1 de recuperar contraseña: genera un código (simulado, se muestra en pantalla). */
-  solicitarRecuperacion(email: string): Resultado & { codigo?: string } {
-    const usuario = this.usuariosStore.buscarPorEmail(email);
-    if (!usuario) {
-      return { ok: false, mensaje: 'No existe una cuenta con ese correo.' };
-    }
-    const codigo = String(Math.floor(100000 + Math.random() * 900000));
-    this.codigosRecuperacion.set(usuario.email, codigo);
-    return { ok: true, mensaje: `Enviamos un código a ${usuario.email}.`, codigo };
+  /** Paso 1 de recuperar contraseña: ms-usuarios genera el código (correo simulado). */
+  solicitarRecuperacion(email: string): Observable<ResultadoCon<string>> {
+    return this.ejecutar(this.usuariosApi.solicitarRecuperacion(email.trim().toLowerCase()), r => r.mensaje)
+      .pipe(map(r => ({ ok: r.ok, mensaje: r.mensaje, valor: r.valor?.codigo ?? undefined })));
   }
 
   /** Paso 2 de recuperar contraseña: valida el código y guarda la nueva clave. */
-  restablecerPassword(email: string, codigo: string, nuevaPassword: string): Resultado {
-    const usuario = this.usuariosStore.buscarPorEmail(email);
-    if (!usuario || this.codigosRecuperacion.get(usuario.email) !== codigo.trim()) {
-      return { ok: false, mensaje: 'El código no es válido.' };
-    }
-    this.codigosRecuperacion.delete(usuario.email);
-    this.usuariosStore.actualizar(usuario.id, { password: nuevaPassword });
-    return { ok: true, mensaje: 'Contraseña actualizada. Ya puedes iniciar sesión.' };
+  restablecerPassword(email: string, codigo: string, nuevaPassword: string): Observable<Resultado> {
+    return this.ejecutar(
+      this.usuariosApi.restablecerPassword(email.trim().toLowerCase(), codigo.trim(), nuevaPassword),
+      r => r.mensaje);
   }
 
-  actualizarPerfil(datos: { nombreCompleto: string; email: string; bio: string }): Resultado {
+  actualizarPerfil(datos: { nombreCompleto: string; email: string }): Observable<Resultado> {
     const actual = this.sesion();
-    if (!actual) {
-      return { ok: false, mensaje: 'Debes iniciar sesión.' };
-    }
-    const email = datos.email.trim().toLowerCase();
-    const otro = this.usuariosStore.buscarPorEmail(email);
-    if (otro && otro.id !== actual.id) {
-      return { ok: false, mensaje: 'Ese correo ya pertenece a otra cuenta.' };
-    }
-    this.usuariosStore.actualizar(actual.id, {
-      nombreCompleto: datos.nombreCompleto.trim(), email, bio: datos.bio.trim(),
+    if (!actual) return of(this.sinSesion());
+    const peticion = this.usuariosApi.actualizar(actual.id, {
+      nombreCompleto: datos.nombreCompleto.trim(),
+      email: datos.email.trim().toLowerCase(),
     });
-    return { ok: true, mensaje: 'Perfil actualizado.' };
+    return this.ejecutar(peticion, usuario => {
+      this.sesionService.actualizarUsuario(usuario);
+      return 'Perfil actualizado.';
+    });
   }
 
-  cambiarPassword(actualPassword: string, nuevaPassword: string): Resultado {
+  /** Verifica la clave actual con /api/auth/login y luego guarda la nueva. */
+  cambiarPassword(actualPassword: string, nuevaPassword: string): Observable<Resultado> {
     const actual = this.sesion();
-    if (!actual) {
-      return { ok: false, mensaje: 'Debes iniciar sesión.' };
-    }
-    if (actual.password !== actualPassword) {
-      return { ok: false, mensaje: 'La contraseña actual no es correcta.' };
-    }
-    this.usuariosStore.actualizar(actual.id, { password: nuevaPassword });
-    return { ok: true, mensaje: 'Contraseña cambiada.' };
+    if (!actual) return of(this.sinSesion());
+    const peticion = this.usuariosApi.login(actual.nombreUsuario, actualPassword).pipe(
+      catchError((error: unknown) => throwError(() =>
+        error instanceof ErrorApi && error.status === 401
+          ? new ErrorApi('La contraseña actual no es correcta.', 401)
+          : error)),
+      switchMap(() => this.usuariosApi.actualizar(actual.id, { password: nuevaPassword })),
+    );
+    return this.ejecutar(peticion, () => {
+      this.sesionService.actualizarPassword(nuevaPassword);
+      return 'Contraseña cambiada.';
+    });
   }
 
   // Administración de usuarios (solo ADMIN)
-  readonly usuarios = this.usuariosStore.usuarios;
+  readonly usuarios = this.usuariosStore.usuarios.asReadonly();
 
-  cambiarEstadoUsuario(id: number, activo: boolean): Resultado {
-    if (!this.esAdmin()) return this.sinPermiso();
-    if (id === this.sesion()?.id) {
-      return { ok: false, mensaje: 'No puedes deshabilitar tu propia cuenta.' };
-    }
-    this.usuariosStore.actualizar(id, { activo });
-    return { ok: true, mensaje: activo ? 'Usuario habilitado.' : 'Usuario deshabilitado.' };
+  cargarUsuarios(): Observable<Resultado> {
+    return this.ejecutar(this.usuariosApi.listar(), lista => {
+      this.usuariosStore.usuarios.set(lista);
+      return `${lista.length} usuarios.`;
+    });
   }
 
-  cambiarRolUsuario(id: number, rol: Rol): Resultado {
-    if (!this.esAdmin()) return this.sinPermiso();
-    if (id === this.sesion()?.id) {
-      return { ok: false, mensaje: 'No puedes cambiar tu propio rol.' };
-    }
-    this.usuariosStore.cambiarRol(id, rol);
-    return { ok: true, mensaje: `Rol cambiado a ${rol}.` };
+  cambiarEstadoUsuario(id: number, activo: boolean): Observable<Resultado> {
+    if (id === this.sesion()?.id) return of({ ok: false, mensaje: 'No puedes deshabilitar tu propia cuenta.' });
+    return this.ejecutar(this.usuariosApi.actualizar(id, { activo }), usuario => {
+      this.usuariosStore.reemplazar(usuario);
+      return activo ? 'Usuario habilitado.' : 'Usuario deshabilitado.';
+    });
+  }
+
+  cambiarRolUsuario(id: number, rol: Rol): Observable<Resultado> {
+    if (id === this.sesion()?.id) return of({ ok: false, mensaje: 'No puedes cambiar tu propio rol.' });
+    return this.ejecutar(this.usuariosApi.actualizar(id, { rol }), usuario => {
+      this.usuariosStore.reemplazar(usuario);
+      return `Rol cambiado a ${usuario.rol}.`;
+    });
   }
 
   // ---------------------------------------------------------------
   // Foro (ms-foro)
   // ---------------------------------------------------------------
-  readonly categorias: readonly Categoria[] = this.foroStore.categorias;
+  readonly categorias = this.foroStore.categorias.asReadonly();
 
-  /** Todos los temas con sus datos de vista (incluye los no visibles, para moderación). */
-  private readonly todosLosTemas = computed<TemaVista[]>(() => {
-    const comentarios = this.foroStore.comentarios();
-    return this.foroStore.temas().map(t => ({
-      ...t,
-      autor: this.nombreDe(t.autorId),
-      categoria: this.categorias.find(c => c.id === t.categoriaId)?.nombre ?? '—',
-      cantidadComentarios: comentarios.filter(c => c.temaId === t.id && c.estado === 'ACTIVO').length,
-    }));
-  });
-
-  private readonly todosLosComentarios = computed<ComentarioVista[]>(() => {
-    const temas = this.foroStore.temas();
-    return this.foroStore.comentarios().map(c => ({
-      ...c,
-      autor: this.nombreDe(c.autorId),
-      temaTitulo: temas.find(t => t.id === c.temaId)?.titulo ?? '—',
-    }));
-  });
-
-  /** Temas visibles del foro, del más reciente al más antiguo. */
-  readonly temasVisibles = computed(() =>
-    this.todosLosTemas()
-      .filter(t => t.estado === 'ACTIVO')
-      .sort((a, b) => b.fechaCreacion.getTime() - a.fechaCreacion.getTime()));
+  /** Temas activos, del más reciente al más antiguo (así los entrega ms-foro). */
+  readonly temasVisibles = this.foroStore.temas.asReadonly();
 
   readonly masComentados = computed(() =>
     [...this.temasVisibles()].sort((a, b) => b.cantidadComentarios - a.cantidadComentarios).slice(0, 3));
 
+  readonly totalComentarios = computed(() =>
+    this.temasVisibles().reduce((suma, t) => suma + t.cantidadComentarios, 0));
+
+  /** Estado de la carga inicial del foro (para mostrar avisos si el backend no responde). */
+  readonly cargando = signal(false);
+  readonly errorCarga = signal('');
+
+  /** Carga categorías y temas desde ms-foro. Se llama al iniciar la aplicación. */
+  cargarForo(): Observable<Resultado> {
+    this.cargando.set(true);
+    const peticion = forkJoin({ categorias: this.foroApi.categorias(), temas: this.foroApi.temas() });
+    return this.ejecutar(peticion, ({ categorias, temas }) => {
+      this.foroStore.categorias.set(categorias.map(c => ({ ...c, icono: iconoCategoria(c.nombre) })));
+      this.foroStore.temas.set(temas);
+      this.errorCarga.set('');
+      return 'Foro cargado.';
+    }).pipe(
+      tap(r => { if (!r.ok) this.errorCarga.set(r.mensaje); }),
+      finalize(() => this.cargando.set(false)),
+    );
+  }
+
   categoria(id: number): Categoria | undefined {
-    return this.categorias.find(c => c.id === id);
+    return this.categorias().find(c => c.id === id);
   }
 
   cantidadTemasPorCategoria(id: number): number {
     return this.temasVisibles().filter(t => t.categoriaId === id).length;
   }
 
-  /** Búsqueda por palabra clave en título o contenido, opcionalmente dentro de una categoría. */
-  buscarTemas(texto: string, categoriaId?: number): TemaVista[] {
+  /**
+   * Búsqueda de temas. Con 2 o más caracteres consulta /api/temas/buscar en ms-foro;
+   * con menos, filtra la lista ya cargada. El filtro por categoría se aplica en el frontend.
+   */
+  buscarTemas(texto: string, categoriaId?: number): Observable<Tema[]> {
     const q = texto.trim().toLowerCase();
-    return this.temasVisibles().filter(t =>
-      (categoriaId === undefined || t.categoriaId === categoriaId) &&
-      (q === '' || t.titulo.toLowerCase().includes(q) || t.contenido.toLowerCase().includes(q)));
+    const enCategoria = (lista: Tema[]) =>
+      lista.filter(t => categoriaId === undefined || t.categoriaId === categoriaId);
+    const local = () => enCategoria(this.temasVisibles()).filter(t =>
+      q === '' || t.titulo.toLowerCase().includes(q) || t.contenido.toLowerCase().includes(q));
+
+    if (q.length < 2) return of(local());
+    return this.foroApi.buscar(q).pipe(map(enCategoria), catchError(() => of(local())));
   }
 
-  temasDe(autorId: number): TemaVista[] {
-    return this.temasVisibles().filter(t => t.autorId === autorId);
+  temasDe(nombreUsuario: string): Tema[] {
+    return this.temasVisibles().filter(t => t.autor === nombreUsuario);
   }
 
-  tema(id: number): TemaVista | undefined {
-    return this.todosLosTemas().find(t => t.id === id && t.estado === 'ACTIVO');
+  /** Tema abierto: undefined = cargando, null = no existe o no está disponible. */
+  readonly tema = this.foroStore.temaActual.asReadonly();
+  readonly comentarios = this.foroStore.comentarios.asReadonly();
+
+  /** Carga un tema y sus comentarios desde ms-foro. */
+  cargarTema(id: number): Observable<Resultado> {
+    this.foroStore.temaActual.set(undefined);
+    this.foroStore.comentarios.set([]);
+    const peticion = forkJoin({ tema: this.foroApi.tema(id), comentarios: this.foroApi.comentarios(id) });
+    return this.ejecutar(peticion, ({ tema, comentarios }) => {
+      this.foroStore.temaActual.set(tema);
+      this.foroStore.comentarios.set(comentarios);
+      return 'Tema cargado.';
+    }).pipe(tap(r => { if (!r.ok) this.foroStore.temaActual.set(null); }));
   }
 
-  comentariosDe(temaId: number): ComentarioVista[] {
-    return this.todosLosComentarios()
-      .filter(c => c.temaId === temaId && c.estado === 'ACTIVO')
-      .sort((a, b) => a.fechaCreacion.getTime() - b.fechaCreacion.getTime());
-  }
-
-  publicarTema(datos: { titulo: string; contenido: string; categoriaId: number }): Resultado & { id?: number } {
-    const usuario = this.sesion();
-    if (!usuario) return { ok: false, mensaje: 'Debes iniciar sesión para publicar.' };
-    const tema = this.foroStore.agregarTema({
-      titulo: datos.titulo.trim(), contenido: datos.contenido.trim(),
-      categoriaId: Number(datos.categoriaId), autorId: usuario.id,
+  publicarTema(datos: { titulo: string; contenido: string; categoriaId: number }): Observable<ResultadoCon<Tema>> {
+    if (!this.autenticado()) return of(this.sinSesion());
+    const peticion = this.foroApi.crearTema({
+      titulo: datos.titulo.trim(), contenido: datos.contenido.trim(), categoriaId: Number(datos.categoriaId),
     });
-    return { ok: true, mensaje: 'Tema publicado.', id: tema.id };
+    return this.ejecutar(peticion, tema => {
+      this.foroStore.agregarTema(tema);
+      return 'Tema publicado.';
+    });
   }
 
-  comentar(temaId: number, contenido: string): Resultado {
-    const usuario = this.sesion();
-    if (!usuario) return { ok: false, mensaje: 'Debes iniciar sesión para comentar.' };
-    if (!this.tema(temaId)) return { ok: false, mensaje: 'El tema ya no está disponible.' };
-    this.foroStore.agregarComentario({ temaId, autorId: usuario.id, contenido: contenido.trim() });
-    return { ok: true, mensaje: 'Comentario publicado.' };
+  comentar(temaId: number, contenido: string): Observable<Resultado> {
+    if (!this.autenticado()) return of(this.sinSesion());
+    return this.ejecutar(this.foroApi.comentar(temaId, contenido.trim()), comentario => {
+      this.foroStore.agregarComentario(comentario);
+      return 'Comentario publicado.';
+    });
   }
 
   /** El autor o un ADMIN pueden eliminar (queda ELIMINADO, no se borra). */
-  eliminarTema(id: number): Resultado {
-    const tema = this.tema(id);
-    if (!tema) return { ok: false, mensaje: 'El tema no existe.' };
-    if (!this.puedeEliminar(tema.autorId)) return this.sinPermiso();
-    this.foroStore.cambiarEstadoTema(id, 'ELIMINADO');
-    return { ok: true, mensaje: 'Tema eliminado.' };
+  eliminarTema(id: number): Observable<Resultado> {
+    return this.ejecutar(this.foroApi.eliminarTema(id), () => {
+      this.foroStore.quitarTema(id);
+      return 'Tema eliminado.';
+    });
   }
 
-  eliminarComentario(id: number): Resultado {
-    const comentario = this.todosLosComentarios().find(c => c.id === id && c.estado === 'ACTIVO');
-    if (!comentario) return { ok: false, mensaje: 'El comentario no existe.' };
-    if (!this.puedeEliminar(comentario.autorId)) return this.sinPermiso();
-    this.foroStore.cambiarEstadoComentario(id, 'ELIMINADO');
-    return { ok: true, mensaje: 'Comentario eliminado.' };
+  eliminarComentario(id: number): Observable<Resultado> {
+    return this.ejecutar(this.foroApi.eliminarComentario(id), () => {
+      this.foroStore.quitarComentario(id);
+      return 'Comentario eliminado.';
+    });
   }
 
-  puedeEliminar(autorId: number): boolean {
+  puedeEliminar(autor: string): boolean {
     const usuario = this.sesion();
-    return !!usuario && (usuario.id === autorId || usuario.rol === 'ADMIN');
+    return !!usuario && (usuario.nombreUsuario === autor || usuario.rol === 'ADMIN');
   }
 
   // ---------------------------------------------------------------
   // Moderación (ms-moderacion, solo ADMIN)
   // ---------------------------------------------------------------
-  temasPorEstado(estado: EstadoPublicacion): TemaVista[] {
-    return this.todosLosTemas().filter(t => t.estado === estado);
+  readonly resumenModeracion = this.moderacionStore.resumen.asReadonly();
+  readonly temasParaModerar = this.moderacionStore.temasActivos.asReadonly();
+  readonly temasBaneados = this.moderacionStore.temasBaneados.asReadonly();
+  readonly comentariosParaModerar = this.moderacionStore.comentariosActivos.asReadonly();
+  readonly comentariosBaneados = this.moderacionStore.comentariosBaneados.asReadonly();
+
+  cargarModeracion(): Observable<Resultado> {
+    if (!this.esAdmin()) return of(this.sinPermiso());
+    return this.ejecutar(this.datosModeracion(), () => 'Moderación actualizada.');
   }
 
-  comentariosPorEstado(estado: EstadoPublicacion): ComentarioVista[] {
-    return this.todosLosComentarios().filter(c => c.estado === estado);
+  banearTema(id: number): Observable<Resultado> {
+    return this.moderar('temas', id, 'banear', 'Tema baneado.');
   }
 
-  readonly resumenModeracion = computed(() => ({
-    temasActivos: this.todosLosTemas().filter(t => t.estado === 'ACTIVO').length,
-    temasBaneados: this.todosLosTemas().filter(t => t.estado === 'BANEADO').length,
-    comentariosActivos: this.todosLosComentarios().filter(c => c.estado === 'ACTIVO').length,
-    comentariosBaneados: this.todosLosComentarios().filter(c => c.estado === 'BANEADO').length,
-  }));
-
-  banearTema(id: number): Resultado {
-    return this.moderar('tema', id, 'ACTIVO', 'BANEADO', 'Tema baneado.');
+  restaurarTema(id: number): Observable<Resultado> {
+    return this.moderar('temas', id, 'restaurar', 'Tema restaurado.');
   }
 
-  restaurarTema(id: number): Resultado {
-    return this.moderar('tema', id, 'BANEADO', 'ACTIVO', 'Tema restaurado.');
+  banearComentario(id: number): Observable<Resultado> {
+    return this.moderar('comentarios', id, 'banear', 'Comentario baneado.');
   }
 
-  banearComentario(id: number): Resultado {
-    return this.moderar('comentario', id, 'ACTIVO', 'BANEADO', 'Comentario baneado.');
-  }
-
-  restaurarComentario(id: number): Resultado {
-    return this.moderar('comentario', id, 'BANEADO', 'ACTIVO', 'Comentario restaurado.');
+  restaurarComentario(id: number): Observable<Resultado> {
+    return this.moderar('comentarios', id, 'restaurar', 'Comentario restaurado.');
   }
 
   // ---------------------------------------------------------------
   // Auxiliares
   // ---------------------------------------------------------------
-  private readonly codigosRecuperacion = new Map<string, string>();
 
-  private moderar(tipo: 'tema' | 'comentario', id: number, desde: EstadoPublicacion,
-                  hacia: EstadoPublicacion, mensaje: string): Resultado {
-    if (!this.esAdmin()) return this.sinPermiso();
-    const actual = tipo === 'tema'
-      ? this.foroStore.temas().find(t => t.id === id)
-      : this.foroStore.comentarios().find(c => c.id === id);
-    if (!actual) return { ok: false, mensaje: `No existe el ${tipo}.` };
-    if (actual.estado !== desde) {
-      return { ok: false, mensaje: `El ${tipo} está ${actual.estado} y debe estar ${desde}.` };
-    }
-    if (tipo === 'tema') this.foroStore.cambiarEstadoTema(id, hacia);
-    else this.foroStore.cambiarEstadoComentario(id, hacia);
-    return { ok: true, mensaje };
+  /**
+   * Banea o restaura y luego recarga los listados de moderación y los temas del
+   * foro, para que todas las pantallas muestren el estado nuevo.
+   */
+  private moderar(tipo: TipoPublicacion, id: number, accion: AccionModeracion, mensaje: string): Observable<Resultado> {
+    if (!this.esAdmin()) return of(this.sinPermiso());
+    const peticion = this.moderacionApi.moderar(tipo, id, accion).pipe(
+      switchMap(() => forkJoin({ moderacion: this.datosModeracion(), temas: this.foroApi.temas() })),
+    );
+    return this.ejecutar(peticion, ({ temas }) => {
+      this.foroStore.temas.set(temas);
+      const actual = this.foroStore.temaActual();
+      if (actual) this.foroStore.temaActual.set(temas.find(t => t.id === actual.id) ?? null);
+      if (accion === 'banear' && tipo === 'comentarios') {
+        this.foroStore.comentarios.update(lista => lista.filter(c => c.id !== id));
+      }
+      return mensaje;
+    });
   }
 
-  private nombreDe(usuarioId: number): string {
-    return this.usuariosStore.buscarPorId(usuarioId)?.nombreUsuario ?? 'desconocido';
+  /** Pide a ms-moderacion el resumen y los cuatro listados, y los guarda en el store. */
+  private datosModeracion(): Observable<void> {
+    return forkJoin({
+      resumen: this.moderacionApi.resumen(),
+      temasActivos: this.moderacionApi.listar('temas', 'ACTIVO'),
+      temasBaneados: this.moderacionApi.listar('temas', 'BANEADO'),
+      comentariosActivos: this.moderacionApi.listar('comentarios', 'ACTIVO'),
+      comentariosBaneados: this.moderacionApi.listar('comentarios', 'BANEADO'),
+    }).pipe(map(datos => {
+      this.moderacionStore.resumen.set(datos.resumen);
+      this.moderacionStore.temasActivos.set(datos.temasActivos);
+      this.moderacionStore.temasBaneados.set(datos.temasBaneados);
+      this.moderacionStore.comentariosActivos.set(datos.comentariosActivos);
+      this.moderacionStore.comentariosBaneados.set(datos.comentariosBaneados);
+    }));
+  }
+
+  /** Ejecuta una petición y la convierte en Resultado: nunca emite error. */
+  private ejecutar<T>(peticion: Observable<T>, alTerminar: (valor: T) => string): Observable<ResultadoCon<T>> {
+    return peticion.pipe(
+      map(valor => ({ ok: true, mensaje: alTerminar(valor), valor })),
+      catchError((error: unknown) => of({ ok: false, mensaje: ForoFacade.mensajeDe(error) })),
+    );
+  }
+
+  private static mensajeDe(error: unknown): string {
+    return error instanceof Error && error.message ? error.message : 'Ocurrió un error inesperado.';
+  }
+
+  private sinSesion(): Resultado {
+    return { ok: false, mensaje: 'Debes iniciar sesión.' };
   }
 
   private sinPermiso(): Resultado {
     return { ok: false, mensaje: 'No tienes permiso para realizar esta acción.' };
-  }
-
-  usuarioPorId(id: number): Usuario | undefined {
-    return this.usuariosStore.buscarPorId(id);
   }
 }

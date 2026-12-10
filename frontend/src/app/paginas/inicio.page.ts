@@ -21,8 +21,8 @@ import { ForoFacade } from '../facade/foro.facade';
         <div class="col-12 col-md-5 col-lg-4">
           <div class="row g-2 text-center">
             <div class="col-4 col-md-12 col-xl-4"><div class="estadistica"><strong>{{ facade.temasVisibles().length }}</strong><span>temas</span></div></div>
-            <div class="col-4 col-md-12 col-xl-4"><div class="estadistica"><strong>{{ facade.categorias.length }}</strong><span>categorías</span></div></div>
-            <div class="col-4 col-md-12 col-xl-4"><div class="estadistica"><strong>{{ totalUsuarios() }}</strong><span>miembros</span></div></div>
+            <div class="col-4 col-md-12 col-xl-4"><div class="estadistica"><strong>{{ facade.categorias().length }}</strong><span>categorías</span></div></div>
+            <div class="col-4 col-md-12 col-xl-4"><div class="estadistica"><strong>{{ facade.totalComentarios() }}</strong><span>comentarios</span></div></div>
           </div>
         </div>
       </div>
@@ -35,7 +35,7 @@ import { ForoFacade } from '../facade/foro.facade';
       }
     </div>
     <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-3 mb-5">
-      @for (c of facade.categorias; track c.id) {
+      @for (c of facade.categorias(); track c.id) {
         <div class="col">
           <a class="card tarjeta-categoria h-100 text-decoration-none" [routerLink]="['/temas']" [queryParams]="{ categoria: c.id }">
             <div class="card-body d-flex gap-3">
@@ -44,7 +44,6 @@ import { ForoFacade } from '../facade/foro.facade';
                 <h3 class="h6 mb-1">{{ c.nombre }}</h3>
                 <p class="small text-muted mb-2">{{ c.descripcion }}</p>
                 <span class="badge text-bg-light border">{{ facade.cantidadTemasPorCategoria(c.id) }} temas</span>
-                <span class="badge badge-area ms-1">{{ c.area }}</span>
               </div>
             </div>
           </a>
@@ -67,6 +66,8 @@ import { ForoFacade } from '../facade/foro.facade';
                 por &#64;{{ t.autor }} · <i class="bi bi-chat-dots"></i> {{ t.cantidadComentarios }}
               </small>
             </a>
+          } @empty {
+            <div class="list-group-item text-muted">Todavía no hay temas publicados.</div>
           }
         </div>
         <a class="btn btn-link px-0 mt-2" routerLink="/temas">Ver todos los temas <i class="bi bi-arrow-right"></i></a>
@@ -99,7 +100,6 @@ export class InicioPage {
   private readonly router = inject(Router);
 
   readonly recientes = computed(() => this.facade.temasVisibles().slice(0, 5));
-  readonly totalUsuarios = computed(() => this.facade.usuarios().filter(u => u.activo).length);
 
   buscar(evento: Event, texto: string): void {
     evento.preventDefault();

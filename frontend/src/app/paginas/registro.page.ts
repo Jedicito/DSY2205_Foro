@@ -111,14 +111,15 @@ export class RegistroPage {
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
     const v = this.form.getRawValue();
-    const r = this.facade.registrar({
+    this.facade.registrar({
       nombreUsuario: v.nombreUsuario, nombreCompleto: v.nombreCompleto, email: v.email, password: v.password,
+    }).subscribe(r => {
+      if (!r.ok) {
+        this.error.set(r.mensaje);
+        return;
+      }
+      this.avisos.resultado(r);
+      this.router.navigateByUrl('/');
     });
-    if (!r.ok) {
-      this.error.set(r.mensaje);
-      return;
-    }
-    this.avisos.resultado(r);
-    this.router.navigateByUrl('/');
   }
 }

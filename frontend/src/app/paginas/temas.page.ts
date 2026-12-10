@@ -1,7 +1,10 @@
 import { DatePipe, SlicePipe } from '@angular/common';
 import { Component, computed, inject, input } from '@angular/core';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
+import { switchMap } from 'rxjs';
 import { ForoFacade } from '../facade/foro.facade';
+import { Tema } from '../modelos/modelos';
 
 /** Listado de temas con búsqueda por palabra clave y filtro por categoría (query params ?q=&categoria=). */
 @Component({
@@ -26,7 +29,7 @@ import { ForoFacade } from '../facade/foro.facade';
             <div class="list-group list-group-flush">
               <button type="button" class="list-group-item list-group-item-action px-2"
                       [class.active]="!categoriaId()" (click)="filtrar({ categoria: null })">Todas</button>
-              @for (c of facade.categorias; track c.id) {
+              @for (c of facade.categorias(); track c.id) {
                 <button type="button" class="list-group-item list-group-item-action px-2 d-flex justify-content-between"
                         [class.active]="categoriaId() === c.id" (click)="filtrar({ categoria: c.id })">
                   <span><i class="bi {{ c.icono }} me-2"></i>{{ c.nombre }}</span>
@@ -102,7 +105,18 @@ export class TemasPage {
     return id ? this.facade.categoria(id) : undefined;
   });
 
-  readonly resultados = computed(() => this.facade.buscarTemas(this.q() ?? '', this.categoriaId()));
+  /** Criterios actuales: cambian con los query params y cuando se recargan los temas. */
+  private readonly criterios = computed(() => ({
+    q: this.q() ?? '',
+    categoriaId: this.categoriaId(),
+    temas: this.facade.temasVisibles(),
+  }));
+
+  /** Resultados de la búsqueda (ms-foro /api/temas/buscar); switchMap descarta búsquedas anteriores. */
+  readonly resultados = toSignal(
+    toObservable(this.criterios).pipe(switchMap(c => this.facade.buscarTemas(c.q, c.categoriaId))),
+    { initialValue: [] as Tema[] },
+  );
 
   filtrar(cambios: { q?: string | null; categoria?: number | null }): void {
     const q = cambios.q !== undefined ? (cambios.q?.trim() || null) : undefined;

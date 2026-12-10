@@ -1,49 +1,47 @@
 import { Injectable, signal } from '@angular/core';
-import { CATEGORIAS, COMENTARIOS_INICIALES, TEMAS_INICIALES } from '../datos/datos-iniciales';
-import { Categoria, Comentario, EstadoPublicacion, Tema } from '../modelos/modelos';
+import { Categoria, Comentario, Tema } from '../modelos/modelos';
 
 /**
- * Store del foro (patrón Observer con signals): categorías, temas y comentarios.
- * Cada cambio crea una lista nueva, así todas las vistas que la observan se actualizan solas.
+ * Store del foro (patrón Observer con signals).
+ * Guarda en listas lo que entregó ms-foro: categorías, temas activos y el tema
+ * abierto con sus comentarios. Cada cambio crea una lista nueva, así todas las
+ * vistas que la observan se actualizan solas. Solo el facade lo modifica.
  */
 @Injectable({ providedIn: 'root' })
 export class ForoStore {
 
-  readonly categorias: readonly Categoria[] = CATEGORIAS;
+  readonly categorias = signal<Categoria[]>([]);
+  readonly temas = signal<Tema[]>([]);
 
-  private readonly _temas = signal<Tema[]>(structuredClone(TEMAS_INICIALES));
-  private readonly _comentarios = signal<Comentario[]>(structuredClone(COMENTARIOS_INICIALES));
+  /** Tema abierto: undefined = cargando, null = no existe o no está disponible. */
+  readonly temaActual = signal<Tema | null | undefined>(undefined);
+  readonly comentarios = signal<Comentario[]>([]);
 
-  readonly temas = this._temas.asReadonly();
-  readonly comentarios = this._comentarios.asReadonly();
-
-  agregarTema(datos: Pick<Tema, 'titulo' | 'contenido' | 'categoriaId' | 'autorId'>): Tema {
-    const nuevo: Tema = {
-      ...datos,
-      id: Math.max(0, ...this._temas().map(t => t.id)) + 1,
-      estado: 'ACTIVO',
-      fechaCreacion: new Date(),
-    };
-    this._temas.update(lista => [nuevo, ...lista]);
-    return nuevo;
+  agregarTema(tema: Tema): void {
+    this.temas.update(lista => [tema, ...lista.filter(t => t.id !== tema.id)]);
   }
 
-  agregarComentario(datos: Pick<Comentario, 'temaId' | 'autorId' | 'contenido'>): Comentario {
-    const nuevo: Comentario = {
-      ...datos,
-      id: Math.max(0, ...this._comentarios().map(c => c.id)) + 1,
-      estado: 'ACTIVO',
-      fechaCreacion: new Date(),
-    };
-    this._comentarios.update(lista => [...lista, nuevo]);
-    return nuevo;
+  quitarTema(id: number): void {
+    this.temas.update(lista => lista.filter(t => t.id !== id));
+    if (this.temaActual()?.id === id) this.temaActual.set(null);
   }
 
-  cambiarEstadoTema(id: number, estado: EstadoPublicacion): void {
-    this._temas.update(lista => lista.map(t => (t.id === id ? { ...t, estado } : t)));
+  agregarComentario(comentario: Comentario): void {
+    this.comentarios.update(lista => [...lista, comentario]);
+    this.sumarComentarios(comentario.temaId, 1);
   }
 
-  cambiarEstadoComentario(id: number, estado: EstadoPublicacion): void {
-    this._comentarios.update(lista => lista.map(c => (c.id === id ? { ...c, estado } : c)));
+  quitarComentario(id: number): void {
+    const comentario = this.comentarios().find(c => c.id === id);
+    if (!comentario) return;
+    this.comentarios.update(lista => lista.filter(c => c.id !== id));
+    this.sumarComentarios(comentario.temaId, -1);
+  }
+
+  private sumarComentarios(temaId: number, cantidad: number): void {
+    const sumar = (t: Tema) => (t.id === temaId ? { ...t, cantidadComentarios: t.cantidadComentarios + cantidad } : t);
+    this.temas.update(lista => lista.map(sumar));
+    const actual = this.temaActual();
+    if (actual) this.temaActual.set(sumar(actual));
   }
 }

@@ -21,7 +21,7 @@ import { mensajesError, noSoloEspacios } from '../validadores/validadores';
                   <select id="categoria" class="form-select" formControlName="categoriaId"
                           [class.is-invalid]="errores('categoriaId').length">
                     <option value="">Selecciona una categoría</option>
-                    @for (c of facade.categorias; track c.id) {
+                    @for (c of facade.categorias(); track c.id) {
                       <option [value]="c.id">{{ c.nombre }}</option>
                     }
                   </select>
@@ -39,7 +39,7 @@ import { mensajesError, noSoloEspacios } from '../validadores/validadores';
                   <textarea id="contenido" rows="7" class="form-control" formControlName="contenido"
                             placeholder="Explica el detalle: qué intentaste, qué esperabas y qué pasó."
                             [class.is-invalid]="errores('contenido').length"></textarea>
-                  <div class="form-text">{{ form.controls.contenido.value.length }}/4000 (mínimo 20)</div>
+                  <div class="form-text">{{ form.controls.contenido.value.length }}/2000 (mínimo 20)</div>
                   @for (m of errores('contenido'); track m) { <div class="invalid-feedback">{{ m }}</div> }
                 </div>
               </div>
@@ -69,12 +69,13 @@ export class NuevoTemaPage implements OnInit {
   readonly form = inject(FormBuilder).nonNullable.group({
     categoriaId: ['', [Validators.required]],
     titulo: ['', [Validators.required, Validators.minLength(10), Validators.maxLength(150), noSoloEspacios()]],
-    contenido: ['', [Validators.required, Validators.minLength(20), Validators.maxLength(4000), noSoloEspacios()]],
+    contenido: ['', [Validators.required, Validators.minLength(20), Validators.maxLength(2000), noSoloEspacios()]],
   });
 
   ngOnInit(): void {
     const id = Number(this.categoria());
-    if (this.facade.categoria(id)) this.form.controls.categoriaId.setValue(String(id));
+    // Las categorías pueden no haber llegado aún de ms-foro: basta con que el id sea válido
+    if (Number.isInteger(id) && id > 0) this.form.controls.categoriaId.setValue(String(id));
   }
 
   errores(campo: string): string[] {
@@ -85,8 +86,9 @@ export class NuevoTemaPage implements OnInit {
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
     const v = this.form.getRawValue();
-    const r = this.facade.publicarTema({ ...v, categoriaId: Number(v.categoriaId) });
-    this.avisos.resultado(r);
-    if (r.ok && r.id) this.router.navigate(['/temas', r.id]);
+    this.facade.publicarTema({ ...v, categoriaId: Number(v.categoriaId) }).subscribe(r => {
+      this.avisos.resultado(r);
+      if (r.ok && r.valor) this.router.navigate(['/temas', r.valor.id]);
+    });
   }
 }

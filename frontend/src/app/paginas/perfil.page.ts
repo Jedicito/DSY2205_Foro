@@ -22,7 +22,6 @@ import { ReglasPassword } from './reglas-password';
               <span class="badge mt-2" [class.text-bg-danger]="u.rol === 'ADMIN'"
                     [class.text-bg-secondary]="u.rol === 'USUARIO'">{{ u.rol }}</span>
               <p class="small text-muted mt-3 mb-1">Miembro desde {{ u.fechaRegistro | date:'dd/MM/yyyy' }}</p>
-              @if (u.bio) { <p class="small fst-italic">"{{ u.bio }}"</p> }
               <hr>
               <h2 class="h6 text-start">Mis temas ({{ misTemas().length }})</h2>
               <ul class="list-group list-group-flush text-start small">
@@ -58,13 +57,6 @@ import { ReglasPassword } from './reglas-password';
                     <input id="correo" type="email" class="form-control" formControlName="email"
                            [class.is-invalid]="ePerfil('email').length">
                     @for (m of ePerfil('email'); track m) { <div class="invalid-feedback">{{ m }}</div> }
-                  </div>
-                  <div class="col-12">
-                    <label class="form-label" for="bio">Sobre mí <span class="text-muted">(opcional)</span></label>
-                    <textarea id="bio" rows="3" class="form-control" formControlName="bio"
-                              [class.is-invalid]="ePerfil('bio').length"></textarea>
-                    <div class="form-text">{{ formPerfil.controls.bio.value.length }}/200</div>
-                    @for (m of ePerfil('bio'); track m) { <div class="invalid-feedback">{{ m }}</div> }
                   </div>
                 </div>
                 <button class="btn btn-primario mt-3" type="submit">Guardar cambios</button>
@@ -113,14 +105,13 @@ export class PerfilPage {
 
   readonly misTemas = computed(() => {
     const u = this.facade.sesion();
-    return u ? this.facade.temasDe(u.id) : [];
+    return u ? this.facade.temasDe(u.nombreUsuario) : [];
   });
 
   readonly formPerfil = this.fb.group({
     nombreCompleto: [this.facade.sesion()?.nombreCompleto ?? '', [Validators.required, Validators.minLength(3),
       Validators.maxLength(80), Validators.pattern(/^[A-Za-zÁÉÍÓÚÑáéíóúñÜü' ]+$/), noSoloEspacios()]],
     email: [this.facade.sesion()?.email ?? '', [Validators.required, Validators.email, Validators.maxLength(100)]],
-    bio: [this.facade.sesion()?.bio ?? '', [Validators.maxLength(200)]],
   });
 
   readonly formClave = this.fb.group({
@@ -140,15 +131,16 @@ export class PerfilPage {
   guardarPerfil(): void {
     this.formPerfil.markAllAsTouched();
     if (this.formPerfil.invalid) return;
-    this.avisos.resultado(this.facade.actualizarPerfil(this.formPerfil.getRawValue()));
+    this.facade.actualizarPerfil(this.formPerfil.getRawValue()).subscribe(r => this.avisos.resultado(r));
   }
 
   cambiarClave(): void {
     this.formClave.markAllAsTouched();
     if (this.formClave.invalid) return;
     const v = this.formClave.getRawValue();
-    const r = this.facade.cambiarPassword(v.actual, v.password);
-    this.avisos.resultado(r);
-    if (r.ok) this.formClave.reset();
+    this.facade.cambiarPassword(v.actual, v.password).subscribe(r => {
+      this.avisos.resultado(r);
+      if (r.ok) this.formClave.reset();
+    });
   }
 }

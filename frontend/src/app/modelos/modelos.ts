@@ -1,65 +1,82 @@
 /**
- * Modelos del frontend. Reflejan las tablas de la base Oracle
- * (USR_USUARIO, FOR_CATEGORIA, FOR_TEMA, FOR_COMENTARIO), pero en esta
- * entrega los datos viven en listas estáticas de Angular.
+ * Modelos del frontend. Tienen la misma forma que el JSON que devuelven
+ * los microservicios (las fechas llegan como texto ISO, p. ej. "2026-10-01T10:00:00").
  */
 
 export type Rol = 'USUARIO' | 'ADMIN';
 
 export type EstadoPublicacion = 'ACTIVO' | 'ELIMINADO' | 'BANEADO';
 
+/** ms-usuarios: UsuarioResponse (nunca incluye la clave). */
 export interface Usuario {
   id: number;
   nombreUsuario: string;
-  nombreCompleto: string;
   email: string;
-  password: string;
+  nombreCompleto: string;
   rol: Rol;
   activo: boolean;
-  bio: string;
-  fechaRegistro: Date;
+  fechaRegistro: string;
 }
 
+/** ms-foro: CategoriaResponse + el ícono que se elige en el frontend. */
 export interface Categoria {
   id: number;
   nombre: string;
   descripcion: string;
-  area: 'Informática' | 'Tecnología';
   icono: string;
 }
 
+/** ms-foro: TemaResponse. */
 export interface Tema {
   id: number;
   titulo: string;
   contenido: string;
   categoriaId: number;
-  autorId: number;
+  categoria: string;
+  autor: string;
   estado: EstadoPublicacion;
-  fechaCreacion: Date;
+  cantidadComentarios: number;
+  fechaCreacion: string;
+  fechaModificacion: string | null;
 }
 
+/** ms-foro: ComentarioResponse. */
 export interface Comentario {
   id: number;
   temaId: number;
-  autorId: number;
   contenido: string;
+  autor: string;
   estado: EstadoPublicacion;
-  fechaCreacion: Date;
+  fechaCreacion: string;
+  fechaModificacion: string | null;
 }
 
-/** Tema con los datos que necesita la vista (autor, categoría y cantidad de comentarios). */
-export interface TemaVista extends Tema {
+/** ms-moderacion: PublicacionModeradaResponse. */
+export interface PublicacionModerada {
+  tipo: 'TEMA' | 'COMENTARIO';
+  id: number;
+  resumen: string;
   autor: string;
-  categoria: string;
-  cantidadComentarios: number;
+  temaId: number;
+  estado: EstadoPublicacion;
+  fechaModificacion: string | null;
 }
 
-export interface ComentarioVista extends Comentario {
-  autor: string;
-  temaTitulo: string;
+/** ms-moderacion: ResumenModeracionResponse. */
+export interface ResumenModeracion {
+  temasActivos: number;
+  temasBaneados: number;
+  comentariosActivos: number;
+  comentariosBaneados: number;
 }
 
-/** Resultado de una operación del facade: éxito o mensaje de error para la vista. */
+/** ms-usuarios: RecuperacionResponse (el código simula el correo enviado). */
+export interface RecuperacionRespuesta {
+  mensaje: string;
+  codigo: string | null;
+}
+
+/** Resultado de una acción del facade, para mostrar al usuario. */
 export interface Resultado {
   ok: boolean;
   mensaje: string;
