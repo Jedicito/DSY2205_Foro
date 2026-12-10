@@ -42,7 +42,12 @@ public class RespuestasSeguridad implements AuthenticationEntryPoint, AccessDeni
         } else {
             mensaje = "Debes iniciar sesión (HTTP Basic) para usar este recurso";
         }
-        respuesta.setHeader("WWW-Authenticate", "Basic realm=\"Foros en Linea\"");
+        // El navegador muestra su propia ventana de login si recibe este encabezado.
+        // El frontend Angular envía X-Requested-With para recibir solo el JSON;
+        // Postman y otros clientes siguen recibiendo el desafío HTTP Basic.
+        if (!"XMLHttpRequest".equals(peticion.getHeader("X-Requested-With"))) {
+            respuesta.setHeader("WWW-Authenticate", "Basic realm=\"Foros en Linea\"");
+        }
         escribir(respuesta, HttpStatus.UNAUTHORIZED, mensaje, peticion);
     }
 

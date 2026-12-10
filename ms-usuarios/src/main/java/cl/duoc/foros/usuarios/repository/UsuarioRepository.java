@@ -12,6 +12,9 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
 
     boolean existsByNombreUsuario(String nombreUsuario);
 
+    // Recuperar contraseña: se busca la cuenta por su email
+    Optional<Usuario> findByEmail(String email);
+
     boolean existsByEmail(String email);
 
     // Para validar que el email no lo use OTRO usuario al modificar
