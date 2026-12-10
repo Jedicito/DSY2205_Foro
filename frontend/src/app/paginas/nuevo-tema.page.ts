@@ -88,7 +88,7 @@ export class NuevoTemaPage implements OnInit {
     const v = this.form.getRawValue();
     this.facade.publicarTema({ ...v, categoriaId: Number(v.categoriaId) }).subscribe(r => {
       this.avisos.resultado(r);
-      if (r.ok && r.valor) this.router.navigate(['/temas', r.valor.id]);
+      if (r.ok && r.valor) void this.router.navigate(['/temas', r.valor.id]);
     });
   }
 }

@@ -53,7 +53,7 @@ export function edadMinima(anios: number): ValidatorFn {
   return (control: AbstractControl): ValidationErrors | null => {
     if (!control.value) return null;
     const nacimiento = new Date(control.value + 'T00:00:00');
-    if (isNaN(nacimiento.getTime())) return { fechaInvalida: true };
+    if (Number.isNaN(nacimiento.getTime())) return { fechaInvalida: true };
     const hoy = new Date();
     if (nacimiento > hoy) return { fechaFutura: true };
     let edad = hoy.getFullYear() - nacimiento.getFullYear();

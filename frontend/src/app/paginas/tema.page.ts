@@ -154,14 +154,14 @@ export class TemaPage {
   eliminarTema(): void {
     this.facade.eliminarTema(Number(this.id())).subscribe(r => {
       this.avisos.resultado(r);
-      if (r.ok) this.router.navigateByUrl('/temas');
+      if (r.ok) void this.router.navigateByUrl('/temas');
     });
   }
 
   banearTema(): void {
     this.facade.banearTema(Number(this.id())).subscribe(r => {
       this.avisos.resultado(r);
-      if (r.ok) this.router.navigateByUrl('/admin/moderacion');
+      if (r.ok) void this.router.navigateByUrl('/admin/moderacion');
     });
   }
 

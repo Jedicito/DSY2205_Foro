@@ -120,7 +120,7 @@ export class TemasPage {
 
   filtrar(cambios: { q?: string | null; categoria?: number | null }): void {
     const q = cambios.q !== undefined ? (cambios.q?.trim() || null) : undefined;
-    this.router.navigate(['/temas'], {
+    void this.router.navigate(['/temas'], {
       queryParams: { ...(q !== undefined ? { q } : {}), ...('categoria' in cambios ? { categoria: cambios.categoria } : {}) },
       queryParamsHandling: 'merge',
     });

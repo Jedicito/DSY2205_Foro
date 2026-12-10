@@ -91,7 +91,7 @@ export class LoginPage {
       this.error.set('');
       this.avisos.resultado(r);
       const volver = this.ruta.snapshot.queryParamMap.get('volver');
-      this.router.navigateByUrl(volver || (this.facade.esAdmin() ? '/admin/moderacion' : '/'));
+      void this.router.navigateByUrl(volver || (this.facade.esAdmin() ? '/admin/moderacion' : '/'));
     });
   }
 }

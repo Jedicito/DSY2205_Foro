@@ -103,6 +103,6 @@ export class InicioPage {
 
   buscar(evento: Event, texto: string): void {
     evento.preventDefault();
-    this.router.navigate(['/temas'], { queryParams: { q: texto.trim() || null } });
+    void this.router.navigate(['/temas'], { queryParams: { q: texto.trim() || null } });
   }
 }

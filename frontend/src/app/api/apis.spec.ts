@@ -53,11 +53,14 @@ describe('Clientes HTTP de los microservicios', () => {
     beforeEach(() => api = TestBed.inject(ForoApiService));
 
     it('consultas de categorías, temas y comentarios', () => {
-      capturar(() => api.categorias(), 'GET', '/api/categorias');
-      capturar(() => api.temas(), 'GET', '/api/temas');
-      capturar(() => api.tema(4), 'GET', '/api/temas/4');
-      capturar(() => api.buscar('java'), 'GET', '/api/temas/buscar?texto=java');
-      capturar(() => api.comentarios(4), 'GET', '/api/temas/4/comentarios');
+      const peticiones = [
+        capturar(() => api.categorias(), 'GET', '/api/categorias'),
+        capturar(() => api.temas(), 'GET', '/api/temas'),
+        capturar(() => api.tema(4), 'GET', '/api/temas/4'),
+        capturar(() => api.buscar('java'), 'GET', '/api/temas/buscar?texto=java'),
+        capturar(() => api.comentarios(4), 'GET', '/api/temas/4/comentarios'),
+      ];
+      expect(peticiones.map(r => r.body)).toEqual([null, null, null, null, null]);
     });
 
     it('publicar, comentar y eliminar', () => {
@@ -74,11 +77,14 @@ describe('Clientes HTTP de los microservicios', () => {
     beforeEach(() => api = TestBed.inject(ModeracionApiService));
 
     it('resumen, listados y acciones', () => {
-      capturar(() => api.resumen(), 'GET', '/api/moderacion/resumen');
-      capturar(() => api.listar('temas', 'BANEADO'), 'GET', '/api/moderacion/temas?estado=BANEADO');
-      capturar(() => api.listar('comentarios', 'ACTIVO'), 'GET', '/api/moderacion/comentarios?estado=ACTIVO');
-      capturar(() => api.moderar('temas', 3, 'banear'), 'PUT', '/api/moderacion/temas/3/banear');
-      capturar(() => api.moderar('comentarios', 5, 'restaurar'), 'PUT', '/api/moderacion/comentarios/5/restaurar');
+      const peticiones = [
+        capturar(() => api.resumen(), 'GET', '/api/moderacion/resumen'),
+        capturar(() => api.listar('temas', 'BANEADO'), 'GET', '/api/moderacion/temas?estado=BANEADO'),
+        capturar(() => api.listar('comentarios', 'ACTIVO'), 'GET', '/api/moderacion/comentarios?estado=ACTIVO'),
+        capturar(() => api.moderar('temas', 3, 'banear'), 'PUT', '/api/moderacion/temas/3/banear'),
+        capturar(() => api.moderar('comentarios', 5, 'restaurar'), 'PUT', '/api/moderacion/comentarios/5/restaurar'),
+      ];
+      expect(peticiones.map(r => r.body)).toEqual([null, null, null, null, null]);
     });
   });
 });

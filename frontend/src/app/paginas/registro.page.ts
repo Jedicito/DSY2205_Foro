@@ -119,7 +119,7 @@ export class RegistroPage {
         return;
       }
       this.avisos.resultado(r);
-      this.router.navigateByUrl('/');
+      void this.router.navigateByUrl('/');
     });
   }
 }
