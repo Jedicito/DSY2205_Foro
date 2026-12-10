@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ForoFacade } from '../facade/foro.facade';
 import { Rol } from '../modelos/modelos';
 import { AvisosService } from '../servicios/avisos.service';
@@ -37,7 +37,7 @@ import { AvisosService } from '../servicios/avisos.service';
               <td class="text-end">
                 @if (u.id !== facade.sesion()?.id) {
                   <button class="btn btn-sm text-nowrap" type="button" [class.btn-outline-danger]="u.activo" [class.btn-outline-success]="!u.activo"
-                          (click)="avisos.resultado(facade.cambiarEstadoUsuario(u.id, !u.activo))">
+                          (click)="cambiarEstado(u.id, !u.activo)">
                     {{ u.activo ? 'Deshabilitar' : 'Habilitar' }}
                   </button>
                 } @else { <small class="text-muted">Tu cuenta</small> }
@@ -49,7 +49,7 @@ import { AvisosService } from '../servicios/avisos.service';
     </div>
   `,
 })
-export class UsuariosAdminPage {
+export class UsuariosAdminPage implements OnInit {
   readonly facade = inject(ForoFacade);
   readonly avisos = inject(AvisosService);
   readonly filtro = signal('');
@@ -60,7 +60,16 @@ export class UsuariosAdminPage {
       !f || u.nombreUsuario.includes(f) || u.email.includes(f) || u.nombreCompleto.toLowerCase().includes(f));
   });
 
+  /** Carga la lista de usuarios desde ms-usuarios (GET /api/usuarios, solo ADMIN). */
+  ngOnInit(): void {
+    this.facade.cargarUsuarios().subscribe(r => { if (!r.ok) this.avisos.resultado(r); });
+  }
+
   cambiarRol(id: number, rol: Rol): void {
-    this.avisos.resultado(this.facade.cambiarRolUsuario(id, rol));
+    this.facade.cambiarRolUsuario(id, rol).subscribe(r => this.avisos.resultado(r));
+  }
+
+  cambiarEstado(id: number, activo: boolean): void {
+    this.facade.cambiarEstadoUsuario(id, activo).subscribe(r => this.avisos.resultado(r));
   }
 }

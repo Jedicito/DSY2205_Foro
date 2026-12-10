@@ -83,13 +83,15 @@ export class LoginPage {
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
     const { nombreUsuario, password } = this.form.getRawValue();
-    const r = this.facade.login(nombreUsuario, password);
-    if (!r.ok) {
-      this.error.set(r.mensaje);
-      return;
-    }
-    this.avisos.resultado(r);
-    const volver = this.ruta.snapshot.queryParamMap.get('volver');
-    this.router.navigateByUrl(volver || (this.facade.esAdmin() ? '/admin/moderacion' : '/'));
+    this.facade.login(nombreUsuario, password).subscribe(r => {
+      if (!r.ok) {
+        this.error.set(r.mensaje);
+        return;
+      }
+      this.error.set('');
+      this.avisos.resultado(r);
+      const volver = this.ruta.snapshot.queryParamMap.get('volver');
+      this.router.navigateByUrl(volver || (this.facade.esAdmin() ? '/admin/moderacion' : '/'));
+    });
   }
 }

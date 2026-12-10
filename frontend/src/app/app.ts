@@ -15,6 +15,15 @@ export class App {
   private readonly router = inject(Router);
   readonly anio = new Date().getFullYear();
 
+  constructor() {
+    this.cargarForo();
+  }
+
+  /** Carga categorías y temas desde ms-foro (si falla, se muestra un aviso con "Reintentar"). */
+  cargarForo(): void {
+    this.facade.cargarForo().subscribe();
+  }
+
   salir(): void {
     this.facade.logout();
     this.avisos.mostrar('Sesión cerrada.', 'info');

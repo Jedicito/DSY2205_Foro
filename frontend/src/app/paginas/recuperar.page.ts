@@ -102,28 +102,30 @@ export class RecuperarPage {
   enviarCodigo(): void {
     this.formCorreo.markAllAsTouched();
     if (this.formCorreo.invalid) return;
-    const r = this.facade.solicitarRecuperacion(this.formCorreo.controls.email.value);
-    if (!r.ok || !r.codigo) {
-      this.error.set(r.mensaje);
-      return;
-    }
-    this.error.set('');
-    this.codigoSimulado.set(r.codigo);
-    this.avisos.resultado(r);
-    this.paso.set(2);
+    this.facade.solicitarRecuperacion(this.formCorreo.controls.email.value).subscribe(r => {
+      if (!r.ok || !r.valor) {
+        this.error.set(r.mensaje);
+        return;
+      }
+      this.error.set('');
+      this.codigoSimulado.set(r.valor);
+      this.avisos.resultado(r);
+      this.paso.set(2);
+    });
   }
 
   cambiar(): void {
     this.formClave.markAllAsTouched();
     if (this.formClave.invalid) return;
     const v = this.formClave.getRawValue();
-    const r = this.facade.restablecerPassword(this.formCorreo.controls.email.value, v.codigo, v.password);
-    if (!r.ok) {
-      this.error.set(r.mensaje);
-      return;
-    }
-    this.avisos.resultado(r);
-    this.router.navigateByUrl('/login');
+    this.facade.restablecerPassword(this.formCorreo.controls.email.value, v.codigo, v.password).subscribe(r => {
+      if (!r.ok) {
+        this.error.set(r.mensaje);
+        return;
+      }
+      this.avisos.resultado(r);
+      this.router.navigateByUrl('/login');
+    });
   }
 
   volver(): void {

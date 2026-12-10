@@ -37,6 +37,12 @@
 </nav>
 
 <main class="container py-4 flex-grow-1">
+  @if (facade.errorCarga()) {
+    <div class="alert alert-warning d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2" role="alert">
+      <span><i class="bi bi-plug me-1"></i>{{ facade.errorCarga() }}</span>
+      <button class="btn btn-sm btn-outline-dark" type="button" (click)="cargarForo()">Reintentar</button>
+    </div>
+  }
   <router-outlet />
 </main>
 
