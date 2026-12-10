@@ -1,10 +1,12 @@
 -- =====================================================================
 -- Sistema de Foros en Línea - Paso 1: tablas y datos de prueba
 -- ---------------------------------------------------------------------
--- Ejecutar como ADMIN en Database Actions > SQL (botón "Run Script"),
--- después de 00_crear_usuario_app.sql.
+-- Ejecutar conectado con el usuario de la aplicación (por ejemplo CESAR,
+-- el usuario entregado por el profesor) desde SQL Developer, la extensión
+-- de VS Code o SQLcl. Las tablas se crean en el esquema de ese usuario.
 --
--- Las tablas se crean en el esquema FORO_APP (no en ADMIN).
+-- Si usas tu propia Autonomous Database, primero crea el usuario con
+-- 00_crear_usuario_app.sql (como ADMIN) y luego conéctate con él.
 -- El script se puede volver a ejecutar: borra y recrea todo.
 --
 -- Convención de nombres (una sola base, dos microservicios):
@@ -16,18 +18,16 @@
 --   Temas y comentarios -> ESTADO = 'ELIMINADO'
 -- =====================================================================
 
-ALTER SESSION SET CURRENT_SCHEMA = FORO_APP;
-
 -- ---------------------------------------------------------------------
 -- 1. Limpieza (permite re-ejecutar el script)
+--    Solo borra estas 5 tablas del esquema del usuario conectado.
 -- ---------------------------------------------------------------------
 BEGIN
     FOR t IN (SELECT TABLE_NAME
-                FROM ALL_TABLES
-               WHERE OWNER = 'FORO_APP'
-                 AND TABLE_NAME IN ('FOR_COMENTARIO', 'FOR_TEMA', 'FOR_CATEGORIA',
+                FROM USER_TABLES
+               WHERE TABLE_NAME IN ('FOR_COMENTARIO', 'FOR_TEMA', 'FOR_CATEGORIA',
                                     'USR_USUARIO', 'USR_ROL')) LOOP
-        EXECUTE IMMEDIATE 'DROP TABLE FORO_APP.' || t.TABLE_NAME
+        EXECUTE IMMEDIATE 'DROP TABLE ' || t.TABLE_NAME
                           || ' CASCADE CONSTRAINTS PURGE';
     END LOOP;
 END;

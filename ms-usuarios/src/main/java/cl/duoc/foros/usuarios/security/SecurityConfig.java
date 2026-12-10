@@ -36,6 +36,8 @@ public class SecurityConfig {
                 .requestMatchers("/error").permitAll()
                 // Registro de usuarios: abierto a cualquiera
                 .requestMatchers(HttpMethod.POST, "/api/usuarios").permitAll()
+                // Recuperar contraseña (paso 1 y 2): abierto, se valida con el código
+                .requestMatchers(HttpMethod.POST, "/api/auth/recuperacion", "/api/auth/recuperacion/confirmar").permitAll()
                 // Solo ADMIN: listar y deshabilitar usuarios
                 .requestMatchers(HttpMethod.GET, "/api/usuarios").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.DELETE, "/api/usuarios/**").hasRole("ADMIN")
