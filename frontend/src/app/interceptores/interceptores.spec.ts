@@ -116,6 +116,13 @@ describe('Interceptores', () => {
       expect(mensajeDeError(error(418))).toBe('Error inesperado (418).');
     });
 
+    it('502, 503 y 504 (microservicio caído o proxy sin respuesta) avisan que el servicio no está disponible', () => {
+      for (const status of [502, 503, 504]) {
+        expect(mensajeDeError(error(status))).toContain('no está disponible');
+        expect(mensajeDeError(error(status, 'Error occurred while trying to proxy'))).toContain('no está disponible');
+      }
+    });
+
     it('usa el mensaje del cuerpo cuando viene', () => {
       expect(mensajeDeError(error(409, { mensaje: 'Ya existe' }))).toBe('Ya existe');
       expect(mensajeDeError(error(409, 'texto plano'))).toBe('Error inesperado (409).');

@@ -17,12 +17,19 @@ interface ErrorRespuesta {
   detalles?: Record<string, string> | null;
 }
 
+/** 502/503/504: el microservicio está caído o el proxy de ng serve no obtuvo respuesta. */
+const SERVICIO_NO_DISPONIBLE =
+  'El servicio no está disponible en este momento. Revisa que los microservicios estén en ejecución e intenta nuevamente.';
+
 const MENSAJES_POR_STATUS: Record<number, string> = {
   0: 'No se pudo conectar con el servidor. Revisa que los microservicios estén en ejecución.',
   401: 'Usuario o contraseña incorrectos.',
   403: 'No tienes permiso para realizar esta acción.',
   404: 'El recurso solicitado no existe.',
   500: 'Ocurrió un error en el servidor. Intenta nuevamente.',
+  502: SERVICIO_NO_DISPONIBLE,
+  503: SERVICIO_NO_DISPONIBLE,
+  504: SERVICIO_NO_DISPONIBLE,
 };
 
 /** Arma el mensaje: el del backend (con el primer detalle de validación) o uno genérico por status. */
