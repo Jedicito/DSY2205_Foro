@@ -6,7 +6,7 @@ Spring Boot con Oracle Autonomous Database (Oracle Cloud).
 Asignatura: Desarrollo Full Stack III (DSY2205) — Evaluación Sumativa 3 (continúa las Sumativas 1 y 2).
 
 > **Sumativa 3:** el frontend ahora consume los tres microservicios, tiene pruebas unitarias con Vitest
-> (cobertura sobre 95%) y se analiza con SonarQube local. Ver la sección [Sumativa 3](#sumativa-3-integración-pruebas-unitarias-y-sonarqube).
+> (134 pruebas, cobertura sobre 95%) y se analiza con SonarQube local (Quality Gate *Passed*, cobertura 99,5%). Ver la sección [Sumativa 3](#sumativa-3-integración-pruebas-unitarias-y-sonarqube).
 
 ## Microservicios
 
@@ -430,7 +430,8 @@ Páginas ──> ForoFacade ──> UsuariosApi / ForoApi / ModeracionApi ──
 
 Se usa **Trunk Based Development**: `main` es la rama principal y cada cambio se hace en una rama corta
 `feature/*` que se integra a `main` con merge (`feature/arquetipo`, `feature/ms-moderacion`, `feature/frontend`).
-En la Sumativa 3: `feature/backend-ajustes`, `feature/frontend-api`, `feature/pruebas-unitarias` y `feature/sonarqube`.
+En la Sumativa 3: `feature/backend-ajustes`, `feature/frontend-api`, `feature/pruebas-unitarias`, `feature/sonarqube`,
+`feature/sonar-hallazgos`, `feature/mensaje-502`, `feature/prueba-fecha-local` y `feature/readme-final`.
 
 ---
 
@@ -445,6 +446,20 @@ En la Sumativa 3: `feature/backend-ajustes`, `feature/frontend-api`, `feature/pr
 | Los 3 microservicios y el arquetipo | El 401 no envía `WWW-Authenticate` cuando la petición trae `X-Requested-With: XMLHttpRequest` (así el navegador no abre su ventana de login); Postman sigue igual. Pool de 3 conexiones (la base es compartida) |
 | `sql/01_esquema_y_datos.sql` | Corre en el esquema del usuario conectado (ya no fija `FORO_APP`) |
 | Frontend | Pruebas unitarias con Vitest y cobertura LCOV para SonarQube |
+
+## Requisitos probados
+
+La entrega se probó en Windows 11 con:
+
+| Herramienta | Versión | Nota |
+|---|---|---|
+| Java (JDK) | 26 | Los `pom.xml` compilan para Java 21 (`java.version=21`), así que sirve cualquier JDK 21 o superior |
+| Node.js | 24 | Para Angular 22 (`npm`, `ng`, Vitest) |
+| Git | — | Historial con ramas `feature/*` |
+| SonarQube Community Build | 26.12 | Local, sin Docker |
+
+En **PowerShell** el Maven Wrapper se ejecuta con `.\mvnw.cmd` (PowerShell no ejecuta archivos de la carpeta
+actual sin `.\`); en `cmd` basta con `mvnw.cmd`.
 
 ## Integración Angular ↔ microservicios
 
@@ -462,7 +477,7 @@ El servidor de desarrollo de Angular usa `frontend/proxy.conf.json`: el navegado
 | `src/app/api/*-api.service.ts` | Un cliente `HttpClient` por microservicio |
 | `src/app/servicios/sesion.service.ts` | Sesión HTTP Basic en `sessionStorage` (se borra al cerrar la pestaña) |
 | `src/app/interceptores/auth.interceptor.ts` | Agrega `Authorization: Basic ...` y `X-Requested-With` a `/api/**` |
-| `src/app/interceptores/errores.interceptor.ts` | Convierte errores HTTP en mensajes (usa `mensaje` y `detalles` del backend); un 401 con sesión la cierra |
+| `src/app/interceptores/errores.interceptor.ts` | Convierte errores HTTP en mensajes (usa `mensaje` y `detalles` del backend); un 401 con sesión la cierra; 502, 503 y 504 (microservicio apagado detrás del proxy) muestran "El servicio no está disponible en este momento..." |
 | `src/app/facade/foro.facade.ts` | Llama a la API, actualiza los stores y devuelve `Observable<Resultado>` |
 | `src/app/servicios/*.store.ts` | Listas en signals (categorías, temas, comentarios, usuarios, moderación) |
 
@@ -473,6 +488,15 @@ cd ms-usuarios   && mvnw.cmd spring-boot:run
 cd ms-foro       && mvnw.cmd spring-boot:run
 cd ms-moderacion && mvnw.cmd spring-boot:run
 cd frontend      && npm install && npm start
+```
+
+En PowerShell (cada línea en su propia ventana):
+
+```powershell
+cd ms-usuarios;   .\mvnw.cmd spring-boot:run
+cd ms-foro;       .\mvnw.cmd spring-boot:run
+cd ms-moderacion; .\mvnw.cmd spring-boot:run
+cd frontend;      npm install; npm start
 ```
 
 Si los microservicios no están en ejecución, la aplicación muestra un aviso con el botón **Reintentar**.
@@ -488,13 +512,13 @@ npm test                  # modo observación
 npm run test:coverage     # una vez, con cobertura (coverage/foro-web/index.html y lcov.info)
 ```
 
-Hay **133 pruebas** en 12 archivos `*.spec.ts`:
+Hay **134 pruebas** en 12 archivos `*.spec.ts`:
 
 | Qué se prueba | Archivo |
 |---|---|
 | Validadores de formularios (contraseña segura, confirmación, edad, espacios, mensajes) | `validadores/validadores.spec.ts` |
 | Endpoints que llama cada cliente HTTP (`HttpTestingController`) | `api/apis.spec.ts` |
-| Encabezados y traducción de errores | `interceptores/interceptores.spec.ts` |
+| Encabezados y traducción de errores, incluido el aviso de servicio no disponible (502, 503 y 504) | `interceptores/interceptores.spec.ts` |
 | Sesión en `sessionStorage` | `servicios/sesion.service.spec.ts` |
 | Stores, avisos e íconos | `servicios/stores.spec.ts` |
 | Reglas de negocio del facade, con las APIs simuladas (`vi.fn`) | `facade/foro.facade.spec.ts` |
@@ -505,7 +529,8 @@ Hay **133 pruebas** en 12 archivos `*.spec.ts`:
 Los datos y simulaciones de prueba están en `src/testing/` (no cuentan para la cobertura).
 El umbral mínimo es **80%** en sentencias, ramas, funciones y líneas: si baja, `npm run test:coverage` falla.
 
-Cobertura obtenida: **97,6% de sentencias, 99,0% de ramas, 94,5% de funciones y 99,8% de líneas.**
+Resultado de `npm run test:coverage` (13-12-2026): **134 de 134 pruebas OK** y cobertura de
+**97,64% de sentencias (1742/1784), 99,05% de ramas (523/528), 94,53% de funciones (242/256) y 99,79% de líneas (978/980).**
 
 ## SonarQube local (sin Docker)
 
@@ -515,19 +540,44 @@ Cobertura obtenida: **97,6% de sentencias, 99,0% de ramas, 94,5% de funciones y 
    `C:\sonarqube\bin\windows-x86-64\StartSonar.bat`. Esperar el mensaje *SonarQube is operational*.
 3. Abrir <http://localhost:9000>, entrar con `admin` / `admin` y cambiar la clave.
 4. **Create project → Local project**, clave `tecnoforo-frontend`, rama `main`. Elegir **Locally** y generar
-   un **token**.
-5. En otra terminal:
+   un **token de usuario** (*My Account → Security*, tipo *User Token*, con fecha de vencimiento).
+5. En otra terminal (PowerShell), dejar el token en la variable de entorno `SONAR_TOKEN` y correr el análisis.
+   El token **no va en la línea de comandos** ni en ningún archivo: el scanner lo lee solo de la variable.
 
-   ```bat
+   ```powershell
    cd frontend
    npm run test:coverage
-   npx @sonar/scan -Dsonar.token=TU_TOKEN
+   $env:SONAR_TOKEN = "TU_TOKEN"     # solo vive en esta ventana de PowerShell
+   npx @sonar/scan
    ```
 
    El scanner lee `frontend/sonar-project.properties` (servidor, fuentes, pruebas y `coverage/foro-web/lcov.info`).
 6. Volver a <http://localhost:9000>: el proyecto muestra **Coverage** sobre 80% y el Quality Gate.
+7. Para cerrar SonarQube: **Ctrl+C** en la ventana de `StartSonar.bat` y **esperar** a que termine
+   (*SonarQube is stopped*) antes de cerrarla. Cerrar la ventana con la X o matar los procesos puede
+   corromper la base embebida (`data/sonar.mv.db`).
 
 `main.ts` (solo arranca Angular) y `src/app/modelos/` (interfaces sin código) quedan fuera del cálculo de cobertura.
+
+### Resultado del análisis
+
+| Métrica | Resultado |
+|---|---|
+| Quality Gate | **Passed** |
+| Cobertura | **99,5%** (987 líneas por cubrir) |
+| Security | **A** — 0 vulnerabilidades |
+| Reliability | **A** — 0 bugs |
+| Maintainability | **A** |
+| Duplicación | **0%** |
+
+### Issue abierto a propósito: S3516 en `camposIguales`
+
+SonarQube reporta `typescript:S3516` ("la función siempre retorna el mismo valor") en `camposIguales`
+(`src/app/validadores/validadores.ts`). Se deja **abierto a propósito**: es un validador de **grupo**
+(contraseña y confirmación) que, cuando no coinciden, marca el error directamente en el campo de
+confirmación con `setErrors`, para que el mensaje aparezca **bajo ese campo** y no a nivel del formulario.
+Por eso siempre retorna `null`: el resultado del grupo no se usa. No es un error; si se quisiera cerrar,
+se aceptaría en SonarQube con **Open → Accept** y un comentario con esta explicación.
 
 ## Usuarios para la demo
 
