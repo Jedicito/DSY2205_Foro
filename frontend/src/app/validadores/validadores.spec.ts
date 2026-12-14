@@ -67,7 +67,8 @@ describe('validadores', () => {
       const f = new Date();
       f.setFullYear(f.getFullYear() - anios);
       f.setDate(f.getDate() + dias);
-      return f.toISOString().slice(0, 10);
+      const pad = (n: number) => String(n).padStart(2, '0');
+      return `${f.getFullYear()}-${pad(f.getMonth() + 1)}-${pad(f.getDate())}`;
     };
 
     it('acepta a quien tiene la edad mínima', () => {
