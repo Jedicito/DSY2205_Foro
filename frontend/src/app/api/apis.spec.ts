@@ -70,6 +70,13 @@ describe('Clientes HTTP de los microservicios', () => {
       capturar(() => api.eliminarTema(4), 'DELETE', '/api/temas/4');
       capturar(() => api.eliminarComentario(7), 'DELETE', '/api/comentarios/7');
     });
+
+    it('editar tema y comentario (solo el autor)', () => {
+      const cambios = { titulo: 'Título editado', contenido: 'Contenido editado', categoriaId: 2 };
+      expect(capturar(() => api.editarTema(4, cambios), 'PUT', '/api/temas/4').body).toEqual(cambios);
+      expect(capturar(() => api.editarComentario(7, 'Corregido'), 'PUT', '/api/comentarios/7').body)
+        .toEqual({ contenido: 'Corregido' });
+    });
   });
 
   describe('ModeracionApiService (ms-moderacion)', () => {

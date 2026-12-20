@@ -26,6 +26,16 @@ export class ForoStore {
     if (this.temaActual()?.id === id) this.temaActual.set(null);
   }
 
+  /** Reemplaza un tema editado en la lista y, si está abierto, en el detalle. */
+  reemplazarTema(tema: Tema): void {
+    this.temas.update(lista => lista.map(t => (t.id === tema.id ? tema : t)));
+    if (this.temaActual()?.id === tema.id) this.temaActual.set(tema);
+  }
+
+  reemplazarComentario(comentario: Comentario): void {
+    this.comentarios.update(lista => lista.map(c => (c.id === comentario.id ? comentario : c)));
+  }
+
   agregarComentario(comentario: Comentario): void {
     this.comentarios.update(lista => [...lista, comentario]);
     this.sumarComentarios(comentario.temaId, 1);

@@ -71,9 +71,13 @@ export function crearApisFalsas() {
     tema: vi.fn((id: number) => of(tema(id))),
     buscar: vi.fn(() => of([tema(1), tema(2, { categoriaId: 2 })])),
     crearTema: vi.fn(() => of(tema(9, { cantidadComentarios: 0 }))),
+    editarTema: vi.fn((id: number, datos: Partial<Tema>) =>
+      of(tema(id, { ...datos, fechaModificacion: '2026-12-20T18:00:00' }))),
     eliminarTema: vi.fn((id: number) => of(tema(id, { estado: 'ELIMINADO' }))),
     comentarios: vi.fn(() => of([comentario(1), comentario(2, { autor: 'admin' })])),
     comentar: vi.fn(() => of(comentario(3))),
+    editarComentario: vi.fn((id: number, contenido: string) =>
+      of(comentario(id, { contenido, fechaModificacion: '2026-12-20T18:00:00' }))),
     eliminarComentario: vi.fn((id: number) => of(comentario(id, { estado: 'ELIMINADO' }))),
   };
   const moderacion = {
