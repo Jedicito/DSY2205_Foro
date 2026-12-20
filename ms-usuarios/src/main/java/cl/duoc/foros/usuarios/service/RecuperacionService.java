@@ -14,6 +14,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import cl.duoc.foros.usuarios.dto.RecuperacionResponse;
 import cl.duoc.foros.usuarios.dto.RestablecerPasswordRequest;
+import cl.duoc.foros.usuarios.model.Rol;
 import cl.duoc.foros.usuarios.model.Usuario;
 import cl.duoc.foros.usuarios.repository.UsuarioRepository;
 
@@ -79,6 +80,13 @@ public class RecuperacionService {
         if (!usuario.isActivo()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "La cuenta está deshabilitada. Contacta a un administrador.");
+        }
+        // El correo es simulado (el código viaja en la respuesta): por seguridad,
+        // una cuenta ADMIN no se puede recuperar por esta vía.
+        if (Rol.ADMIN.equals(usuario.getRol().getNombre())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Por seguridad, una cuenta de administrador no puede recuperar su contraseña desde aquí. "
+                            + "Contacta a otro administrador.");
         }
         return usuario;
     }
