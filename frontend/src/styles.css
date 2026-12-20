@@ -106,3 +106,13 @@ body {
 @media (min-width: 992px) {
   .tarjeta-tema { min-height: 170px; }
 }
+
+/* ------------------------------------------------------------------
+   Ilustraciones propias (public/img): se adaptan al tamaño de pantalla
+   ------------------------------------------------------------------ */
+.hero-ilustracion { width: 140px; height: auto; filter: drop-shadow(0 6px 12px rgba(0, 0, 0, .25)); }
+.ilustracion-acceso { width: 96px; height: auto; }
+@media (min-width: 992px) {
+  .hero-ilustracion { width: 200px; }
+  .ilustracion-acceso { width: 120px; }
+}

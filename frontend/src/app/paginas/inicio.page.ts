@@ -10,6 +10,7 @@ import { ForoFacade } from '../facade/foro.facade';
     <section class="hero rounded-4 p-4 p-md-5 mb-4 text-white">
       <div class="row align-items-center g-4">
         <div class="col-12 col-md-7 col-lg-8">
+          <img src="img/hero-comunidad.svg" alt="" class="hero-ilustracion d-none d-sm-block float-end ms-3" width="180" height="120">
           <h1 class="display-6 fw-bold">La comunidad tech que responde</h1>
           <p class="lead mb-3">Pregunta, comparte y aprende sobre programación, redes, IA, hardware y más.</p>
           <form class="d-flex flex-column flex-sm-row gap-2" role="search" (submit)="buscar($event, q.value)">

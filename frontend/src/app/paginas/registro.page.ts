@@ -14,6 +14,7 @@ import { ReglasPassword } from './reglas-password';
       <div class="col-12 col-md-10 col-lg-8 col-xl-7">
         <div class="card tarjeta-form shadow-sm">
           <div class="card-body p-4">
+            <img src="img/acceso.svg" alt="" class="ilustracion-acceso d-block mx-auto mb-2" width="120" height="82">
             <h1 class="h4 mb-1"><i class="bi bi-person-plus me-2"></i>Crear cuenta</h1>
             <p class="text-muted small mb-4">Únete a la comunidad de TecnoForo. Todos los campos son obligatorios.</p>
 

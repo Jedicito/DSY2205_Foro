@@ -15,6 +15,7 @@ import { ReglasPassword } from './reglas-password';
       <div class="col-12 col-sm-10 col-md-8 col-lg-6 col-xl-5">
         <div class="card tarjeta-form shadow-sm">
           <div class="card-body p-4">
+            <img src="img/acceso.svg" alt="" class="ilustracion-acceso d-block mx-auto mb-2" width="120" height="82">
             <h1 class="h4 mb-1"><i class="bi bi-key me-2"></i>Recuperar contraseña</h1>
             <p class="text-muted small mb-3">Paso {{ paso() }} de 2</p>
             <div class="progress mb-4" style="height: 6px;" role="progressbar" aria-label="Avance">
