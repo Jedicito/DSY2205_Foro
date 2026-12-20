@@ -3,7 +3,12 @@
 Aplicación Full Stack para un foro de **Informática**: frontend en **Angular** y backend en microservicios
 Spring Boot con Oracle Autonomous Database (Oracle Cloud).
 
-Asignatura: Desarrollo Full Stack III (DSY2205) — Evaluación Sumativa 3 (continúa las Sumativas 1 y 2).
+Asignatura: Desarrollo Full Stack III (DSY2205) — **Evaluación Final Transversal** (continúa las Sumativas 1, 2 y 3).
+
+> **EFT:** todo corre en **Docker** (3 microservicios + frontend con nginx) desplegado en la nube con
+> **GitHub Codespaces**, con un **pipeline de GitHub Actions** que prueba todo y publica las imágenes en
+> **GitHub Container Registry**. El backend ahora tiene pruebas unitarias con JaCoCo (sobre 92% en cada
+> microservicio) y el frontend permite editar temas y comentarios. Ver la sección [EFT](#eft-docker-en-la-nube-pipeline-y-pruebas-del-backend).
 
 > **Sumativa 3:** el frontend ahora consume los tres microservicios, tiene pruebas unitarias con Vitest
 > (134 pruebas, cobertura sobre 95%) y se analiza con SonarQube local (Quality Gate *Passed*, cobertura 99,5%). Ver la sección [Sumativa 3](#sumativa-3-integración-pruebas-unitarias-y-sonarqube).
@@ -35,6 +40,8 @@ foros-en-linea/
 ├── sql/
 │   ├── 00_crear_usuario_app.sql.example # Plantilla: crea el usuario FORO_APP
 │   └── 01_esquema_y_datos.sql           # Tablas y datos de prueba
+├── docker-compose.yml                   # EFT: los 4 contenedores (Wallet montado, no incluido en las imágenes)
+├── .github/workflows/pipeline.yml       # EFT: pruebas + build + imágenes en ghcr.io
 ├── postman/
 │   └── Foros-en-Linea.postman_collection.json
 ├── arquetipo/foro-ms-arquetipo/         # Arquetipo Maven de los microservicios
@@ -586,3 +593,120 @@ se aceptaría en SonarQube con **Open → Accept** y un comentario con esta expl
 | `admin` | `Admin#2026` | ADMIN | Moderación, gestión de usuarios, eliminar y banear |
 | `jperez` | `Usuario#2026` | USUARIO | Publicar, comentar, perfil, eliminar lo propio |
 | `rmunoz` | `Usuario#2026` | USUARIO deshabilitado | El login lo rechaza |
+
+---
+
+# EFT: Docker en la nube, pipeline y pruebas del backend
+
+## Qué cambió
+
+| Parte | Cambio |
+|---|---|
+| Docker | `Dockerfile` en cada microservicio (compila con el Maven Wrapper y corre con el JRE 21) y en `frontend/` (compila Angular y lo sirve con **nginx**). `docker-compose.yml` levanta los 4 contenedores |
+| Pipeline | `.github/workflows/pipeline.yml` (GitHub Actions): pruebas y cobertura de los 3 microservicios y del frontend; si todo pasa en `main`, construye las 4 imágenes y las publica en **GitHub Container Registry** (`ghcr.io/jedicito/tecnoforo-*`) |
+| Nube | Despliegue en **GitHub Codespaces** con `docker compose`; el puerto 8080 queda con una **URL pública** (`https://<codespace>-8080.app.github.dev`) |
+| Backend | **Pruebas unitarias** (JUnit 5 + Mockito) y **JaCoCo** en los 3 microservicios y en el arquetipo; `mvn verify` falla si la cobertura de líneas baja del 80% |
+| ms-usuarios | Por seguridad, una cuenta **ADMIN** no puede usar "Recuperar contraseña" (el correo es simulado y el código viaja en la respuesta) |
+| Frontend | El **autor** edita su tema (título, contenido y categoría) y sus comentarios, con las mismas validaciones que al publicar. Ilustraciones SVG propias en la portada y en las pantallas de acceso |
+
+> Play with Docker (la herramienta de la guía) dejó de funcionar el 1 de marzo de 2026. Se usa GitHub
+> Codespaces: una máquina en la nube de GitHub con Docker, que publica cada puerto con una URL.
+
+## Arquitectura en Docker
+
+```
+Navegador ──HTTPS──> URL pública de Codespaces (puerto 8080)
+                         │
+                   [frontend: nginx]  ── sirve Angular (dist/foro-web/browser)
+                         │  /api/auth, /api/usuarios              ──> [ms-usuarios:8081]
+                         │  /api/categorias, /api/temas, /api/comentarios ──> [ms-foro:8082]
+                         │  /api/moderacion                       ──> [ms-moderacion:8083]
+                                                                         │
+                                         config/ (Wallet + oracle.properties, montado solo lectura)
+                                                                         │
+                                                         Oracle Autonomous Database (Oracle Cloud)
+```
+
+- nginx cumple el mismo papel que `proxy.conf.json` en desarrollo: el navegador solo habla con un origen,
+  así que no hace falta CORS ni cambiar URLs en Angular.
+- Solo se publica el puerto 8080. Los microservicios quedan en la red interna de Docker.
+- **Las imágenes no contienen credenciales:** `config/` se monta al arrancar (`./config:/app/config:ro`).
+  Como cada microservicio se ejecuta desde `/app/servicio`, la ruta `../config` del `application.properties`
+  funciona igual que en el PC.
+
+## Despliegue en GitHub Codespaces
+
+1. En GitHub: **Code → Codespaces → Create codespace on main** (o abrir el existente y ejecutar `git pull`).
+2. Arrastrar la carpeta `config/` (Wallet y `oracle.properties`) al explorador del Codespace, en la raíz
+   del repositorio. Está en `.gitignore`: no se sube a GitHub.
+3. En la terminal del Codespace:
+
+   ```bash
+   docker compose up -d --build      # la primera vez tarda unos 10 minutos
+   docker compose ps                 # los 4 contenedores en "running"
+   docker compose logs -f ms-usuarios   # Ctrl+C para salir de los logs
+   ```
+
+4. Pestaña **Puertos** → puerto **8080** → clic derecho → **Visibilidad del puerto → Público**.
+   Abrir la dirección local (`https://<codespace>-8080.app.github.dev`): es la URL pública de la aplicación.
+5. Al terminar: `docker compose down` y detener el Codespace (con la URL pública activa, cualquiera que la
+   conozca puede usar la aplicación).
+
+En la configuración de GitHub (**Settings → Codespaces → Default idle timeout**) conviene subir el tiempo de
+inactividad a 240 minutos para que el Codespace no se detenga durante una demostración.
+
+## Pipeline CI/CD (GitHub Actions)
+
+Se ejecuta en cada push a `main`, en cada pull request y a mano (**Actions → Pipeline CI/CD → Run workflow**).
+
+| Job | Qué hace |
+|---|---|
+| `Pruebas ms-usuarios / ms-foro / ms-moderacion` | `mvnw verify`: pruebas, reporte JaCoCo y umbral de 80% |
+| `Pruebas y build del frontend` | `npm ci`, `npm run test:coverage` (Vitest, umbral 80%) y `ng build` |
+| `Imágenes Docker -> ghcr.io` | Solo si los anteriores pasan: `docker compose build` y `docker compose push` a GitHub Container Registry |
+
+No usa secretos propios: el `GITHUB_TOKEN` lo entrega GitHub en cada ejecución. Las imágenes quedan en la
+pestaña **Packages** del perfil de GitHub.
+
+## Pruebas unitarias del backend (JUnit 5 + Mockito + JaCoCo)
+
+Los repositorios se simulan con Mockito, así que las pruebas no necesitan Oracle.
+
+```bash
+cd ms-usuarios        # o ms-foro, o ms-moderacion
+./mvnw verify         # Windows: .\mvnw.cmd verify   -> target/site/jacoco/index.html
+```
+
+| Microservicio | Pruebas | Cobertura de líneas | Cobertura de ramas |
+|---|---|---|---|
+| ms-usuarios | 28 | 92,6% | 98,4% |
+| ms-foro | 34 | 95,2% | 90,0% |
+| ms-moderacion | 25 | 92,3% | 95,5% |
+
+Qué se prueba en cada uno: servicios (reglas de negocio y permisos por rol y por autor), controladores,
+manejo global de errores (cada tipo de error con su código HTTP y el JSON común), respuestas 401/403 de
+Spring Security (con y sin `X-Requested-With`), carga de usuarios para el login y el usuario de la sesión.
+`*Application.java` (solo arranca Spring Boot) queda fuera del cálculo.
+
+Frontend: **141 pruebas** con Vitest (97,4% de sentencias, 98,8% de ramas y 99,8% de líneas).
+
+## SonarQube local para el backend
+
+Con SonarQube encendido (ver la sección de la Sumativa 3) y un token en la variable `SONAR_TOKEN`
+(nunca en la línea de comandos), en PowerShell desde cada microservicio:
+
+```powershell
+$env:SONAR_TOKEN = "TU_TOKEN"     # solo vive en esta ventana
+cd ms-usuarios;   .\mvnw.cmd verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar; cd ..
+cd ms-foro;       .\mvnw.cmd verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar; cd ..
+cd ms-moderacion; .\mvnw.cmd verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar; cd ..
+```
+
+Cada `pom.xml` ya trae el servidor (`http://localhost:9000`), la clave del proyecto
+(`tecnoforo-ms-usuarios`, `tecnoforo-ms-foro`, `tecnoforo-ms-moderacion`) y la ruta del reporte JaCoCo.
+SonarQube muestra 4 proyectos: los 3 microservicios y `tecnoforo-frontend`.
+
+## Estrategia de ramas (EFT)
+
+`feature/docker-pipeline`, `feature/pruebas-backend`, `feature/editar-publicaciones`,
+`feature/ilustraciones` y `feature/readme-eft`, integradas a `main` con merge.
