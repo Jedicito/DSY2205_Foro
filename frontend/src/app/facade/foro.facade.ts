@@ -242,6 +242,32 @@ export class ForoFacade {
     });
   }
 
+  /** Solo el autor edita su tema (regla de ms-foro). */
+  editarTema(id: number, datos: { titulo: string; contenido: string; categoriaId: number }): Observable<Resultado> {
+    if (!this.autenticado()) return of(this.sinSesion());
+    const peticion = this.foroApi.editarTema(id, {
+      titulo: datos.titulo.trim(), contenido: datos.contenido.trim(), categoriaId: Number(datos.categoriaId),
+    });
+    return this.ejecutar(peticion, tema => {
+      this.foroStore.reemplazarTema(tema);
+      return 'Tema actualizado.';
+    });
+  }
+
+  /** Solo el autor edita su comentario. */
+  editarComentario(id: number, contenido: string): Observable<Resultado> {
+    if (!this.autenticado()) return of(this.sinSesion());
+    return this.ejecutar(this.foroApi.editarComentario(id, contenido.trim()), comentario => {
+      this.foroStore.reemplazarComentario(comentario);
+      return 'Comentario actualizado.';
+    });
+  }
+
+  /** Editar es solo del autor; eliminar, del autor o de un ADMIN. */
+  puedeEditar(autor: string): boolean {
+    return this.sesion()?.nombreUsuario === autor;
+  }
+
   /** El autor o un ADMIN pueden eliminar (queda ELIMINADO, no se borra). */
   eliminarTema(id: number): Observable<Resultado> {
     return this.ejecutar(this.foroApi.eliminarTema(id), () => {

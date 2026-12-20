@@ -111,6 +111,67 @@ describe('Páginas del foro', () => {
       expect(p.navegarUrl).toHaveBeenCalledWith('/temas');
     });
 
+    it('el autor edita su tema con validaciones', async () => {
+      const p = await montar(TemaPage, { sesion: JPEREZ, inputs: { id: '1' } });
+      await p.clic('article .btn-outline-primary');
+      expect(p.pagina.editandoTema()).toBe(true);
+      expect(p.html().querySelector('#editar-titulo')).not.toBeNull();
+
+      p.pagina.formTema.controls.titulo.setValue('corto');
+      await p.clic('form[aria-label="Editar tema"] button[type=submit]');
+      expect(p.apis.foro.editarTema).not.toHaveBeenCalled();
+      expect(p.texto()).toContain('mínimo 10');
+
+      p.pagina.formTema.setValue({ categoriaId: 2, titulo: 'Un título editado correctamente', contenido: 'Contenido editado con más de veinte caracteres' });
+      p.pagina.guardarTema();
+      await p.refrescar();
+      expect(p.apis.foro.editarTema).toHaveBeenCalledWith(1, {
+        categoriaId: 2, titulo: 'Un título editado correctamente', contenido: 'Contenido editado con más de veinte caracteres',
+      });
+      expect(p.pagina.editandoTema()).toBe(false);
+      expect(p.texto()).toContain('editado');
+
+      p.pagina.editarTema();
+      await p.refrescar();
+      await p.clic('form[aria-label="Editar tema"] .btn-outline-secondary');
+      expect(p.pagina.editandoTema()).toBe(false);
+    });
+
+    it('el autor edita su comentario; si falla sigue editando', async () => {
+      const p = await montar(TemaPage, { sesion: JPEREZ, inputs: { id: '1' } });
+      // jperez solo puede editar el comentario 1 (el 2 es de admin)
+      expect(p.html().querySelectorAll('.comentario .btn-outline-primary')).toHaveLength(1);
+      await p.clic('.comentario .btn-outline-primary');
+      expect(p.pagina.editandoComentario()).toBe(1);
+
+      p.pagina.formComentario.setValue('   ');
+      p.pagina.guardarComentario();
+      expect(p.apis.foro.editarComentario).not.toHaveBeenCalled();
+
+      p.pagina.formComentario.setValue('Comentario corregido');
+      p.pagina.guardarComentario();
+      await p.refrescar();
+      expect(p.apis.foro.editarComentario).toHaveBeenCalledWith(1, 'Comentario corregido');
+      expect(p.pagina.editandoComentario()).toBeNull();
+      expect(p.texto()).toContain('(editado)');
+
+      p.apis.foro.editarComentario.mockReturnValue(falla('Error'));
+      p.pagina.editarComentario(1, 'otro texto');
+      await p.refrescar();
+      p.pagina.guardarComentario();
+      expect(p.pagina.editandoComentario()).toBe(1);
+      await p.clic('form[aria-label="Editar comentario"] .btn-outline-secondary');
+      expect(p.pagina.editandoComentario()).toBeNull();
+    });
+
+    it('si falla editar el tema sigue en modo edición', async () => {
+      const p = await montar(TemaPage, { sesion: JPEREZ, inputs: { id: '1' }, preparar: a => a.foro.editarTema.mockReturnValue(falla('Error')) });
+      p.pagina.editarTema();
+      p.pagina.formTema.setValue({ categoriaId: 1, titulo: 'Título válido de prueba', contenido: 'Contenido válido de más de veinte' });
+      p.pagina.guardarTema();
+      expect(p.pagina.editandoTema()).toBe(true);
+    });
+
     it('si falla publicar el comentario se conserva el texto', async () => {
       const p = await montar(TemaPage, { sesion: JPEREZ, inputs: { id: '1' }, preparar: a => a.foro.comentar.mockReturnValue(falla('Error')) });
       p.pagina.form.setValue({ contenido: 'Texto que no se pierde' });

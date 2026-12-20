@@ -37,6 +37,11 @@ export class ForoApiService {
     return this.http.post<Tema>('/api/temas', datos);
   }
 
+  /** Solo el autor (ms-foro responde 403 a cualquier otro usuario). */
+  editarTema(id: number, datos: { titulo: string; contenido: string; categoriaId: number }): Observable<Tema> {
+    return this.http.put<Tema>(`/api/temas/${id}`, datos);
+  }
+
   eliminarTema(id: number): Observable<Tema> {
     return this.http.delete<Tema>(`/api/temas/${id}`);
   }
@@ -47,6 +52,11 @@ export class ForoApiService {
 
   comentar(temaId: number, contenido: string): Observable<Comentario> {
     return this.http.post<Comentario>(`/api/temas/${temaId}/comentarios`, { contenido });
+  }
+
+  /** Solo el autor del comentario. */
+  editarComentario(id: number, contenido: string): Observable<Comentario> {
+    return this.http.put<Comentario>(`/api/comentarios/${id}`, { contenido });
   }
 
   eliminarComentario(id: number): Observable<Comentario> {

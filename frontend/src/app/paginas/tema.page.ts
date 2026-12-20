@@ -1,12 +1,15 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, effect, inject, input, untracked } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { FormBuilder, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ForoFacade } from '../facade/foro.facade';
 import { AvisosService } from '../servicios/avisos.service';
 import { mensajesError, noSoloEspacios } from '../validadores/validadores';
 
-/** Detalle de un tema con sus comentarios. USUARIO comenta y elimina lo suyo; ADMIN además banea. */
+/**
+ * Detalle de un tema con sus comentarios.
+ * USUARIO comenta, edita y elimina lo suyo; ADMIN además elimina o banea lo de cualquiera.
+ */
 @Component({
   selector: 'app-tema',
   imports: [RouterLink, DatePipe, ReactiveFormsModule],
@@ -25,12 +28,49 @@ import { mensajesError, noSoloEspacios } from '../validadores/validadores';
       <div class="row g-4">
         <div class="col-12 col-lg-8">
           <article class="card shadow-sm mb-4">
+            @if (editandoTema()) {
+            <form class="card-body p-4" [formGroup]="formTema" (ngSubmit)="guardarTema()" novalidate aria-label="Editar tema">
+              <h1 class="h5 mb-3"><i class="bi bi-pencil-square me-1"></i>Editar tema</h1>
+              <div class="row g-3">
+                <div class="col-12 col-md-4">
+                  <label for="editar-categoria" class="form-label">Categoría</label>
+                  <select id="editar-categoria" class="form-select" formControlName="categoriaId">
+                    @for (c of facade.categorias(); track c.id) { <option [ngValue]="c.id">{{ c.nombre }}</option> }
+                  </select>
+                </div>
+                <div class="col-12 col-md-8">
+                  <label for="editar-titulo" class="form-label">Título</label>
+                  <input id="editar-titulo" class="form-control" formControlName="titulo"
+                         [class.is-invalid]="erroresTema('titulo').length">
+                  <div class="form-text">{{ formTema.controls.titulo.value.length }}/150 (mínimo 10)</div>
+                  @for (m of erroresTema('titulo'); track m) { <div class="invalid-feedback">{{ m }}</div> }
+                </div>
+                <div class="col-12">
+                  <label for="editar-contenido" class="form-label">Contenido</label>
+                  <textarea id="editar-contenido" rows="6" class="form-control" formControlName="contenido"
+                            [class.is-invalid]="erroresTema('contenido').length"></textarea>
+                  <div class="form-text">{{ formTema.controls.contenido.value.length }}/2000 (mínimo 20)</div>
+                  @for (m of erroresTema('contenido'); track m) { <div class="invalid-feedback">{{ m }}</div> }
+                </div>
+              </div>
+              <div class="d-flex flex-wrap gap-2 mt-3">
+                <button class="btn btn-primario btn-sm" type="submit"><i class="bi bi-check-lg me-1"></i>Guardar cambios</button>
+                <button class="btn btn-outline-secondary btn-sm" type="button" (click)="editandoTema.set(false)">Cancelar</button>
+              </div>
+            </form>
+            } @else {
             <div class="card-body p-4">
               <span class="badge badge-area mb-2">{{ t.categoria }}</span>
               <h1 class="h3">{{ t.titulo }}</h1>
-              <p class="small text-muted">Publicado por <strong>&#64;{{ t.autor }}</strong> el {{ t.fechaCreacion | date:"dd/MM/yyyy 'a las' HH:mm" }}</p>
+              <p class="small text-muted">Publicado por <strong>&#64;{{ t.autor }}</strong> el {{ t.fechaCreacion | date:"dd/MM/yyyy 'a las' HH:mm" }}
+                @if (t.fechaModificacion) { <span class="fst-italic">· editado</span> }</p>
               <p class="contenido-tema">{{ t.contenido }}</p>
               <div class="d-flex flex-wrap gap-2">
+                @if (facade.puedeEditar(t.autor)) {
+                  <button class="btn btn-sm btn-outline-primary" type="button" (click)="editarTema()">
+                    <i class="bi bi-pencil me-1"></i>Editar tema
+                  </button>
+                }
                 @if (facade.puedeEliminar(t.autor)) {
                   <button class="btn btn-sm btn-outline-danger" type="button" (click)="eliminarTema()">
                     <i class="bi bi-trash me-1"></i>Eliminar tema
@@ -43,6 +83,7 @@ import { mensajesError, noSoloEspacios } from '../validadores/validadores';
                 }
               </div>
             </div>
+            }
           </article>
 
           <h2 class="h5 mb-3"><i class="bi bi-chat-dots me-2"></i>{{ comentarios().length }} comentario(s)</h2>
@@ -52,6 +93,10 @@ import { mensajesError, noSoloEspacios } from '../validadores/validadores';
                 <div class="d-flex justify-content-between align-items-start gap-2">
                   <small class="text-muted"><strong>&#64;{{ c.autor }}</strong> · {{ c.fechaCreacion | date:'dd/MM/yyyy HH:mm' }}</small>
                   <div class="btn-group btn-group-sm">
+                    @if (facade.puedeEditar(c.autor) && editandoComentario() !== c.id) {
+                      <button class="btn btn-outline-primary" type="button" title="Editar" aria-label="Editar comentario"
+                              (click)="editarComentario(c.id, c.contenido)"><i class="bi bi-pencil"></i></button>
+                    }
                     @if (facade.puedeEliminar(c.autor)) {
                       <button class="btn btn-outline-secondary" type="button" title="Eliminar" aria-label="Eliminar comentario"
                               (click)="eliminarComentario(c.id)"><i class="bi bi-trash"></i></button>
@@ -62,7 +107,19 @@ import { mensajesError, noSoloEspacios } from '../validadores/validadores';
                     }
                   </div>
                 </div>
-                <p class="mb-1 mt-1">{{ c.contenido }}</p>
+                @if (editandoComentario() === c.id) {
+                  <form class="mt-2" (ngSubmit)="guardarComentario()" novalidate aria-label="Editar comentario">
+                    <textarea rows="2" class="form-control form-control-sm" [formControl]="formComentario"
+                              aria-label="Nuevo texto del comentario" [class.is-invalid]="erroresComentario().length"></textarea>
+                    @for (m of erroresComentario(); track m) { <div class="invalid-feedback">{{ m }}</div> }
+                    <div class="d-flex gap-2 mt-2">
+                      <button class="btn btn-primario btn-sm" type="submit">Guardar</button>
+                      <button class="btn btn-outline-secondary btn-sm" type="button" (click)="editandoComentario.set(null)">Cancelar</button>
+                    </div>
+                  </form>
+                } @else {
+                  <p class="mb-1 mt-1">{{ c.contenido }}@if (c.fechaModificacion) { <small class="text-muted fst-italic"> (editado)</small> }</p>
+                }
               </div>
             </div>
           } @empty {
@@ -148,6 +205,62 @@ export class TemaPage {
     this.facade.comentar(Number(this.id()), this.form.controls.contenido.value).subscribe(r => {
       this.avisos.resultado(r);
       if (r.ok) this.form.reset();
+    });
+  }
+
+  // ---------------------------------------------------------------
+  // Edición (solo el autor)
+  // ---------------------------------------------------------------
+  readonly editandoTema = signal(false);
+  readonly editandoComentario = signal<number | null>(null);
+
+  readonly formTema = inject(FormBuilder).nonNullable.group({
+    categoriaId: [0, [Validators.required]],
+    titulo: ['', [Validators.required, Validators.minLength(10), Validators.maxLength(150), noSoloEspacios()]],
+    contenido: ['', [Validators.required, Validators.minLength(20), Validators.maxLength(2000), noSoloEspacios()]],
+  });
+
+  readonly formComentario = new FormControl('', {
+    nonNullable: true,
+    validators: [Validators.required, Validators.minLength(2), Validators.maxLength(1000), noSoloEspacios()],
+  });
+
+  erroresTema(campo: 'titulo' | 'contenido'): string[] {
+    return mensajesError(this.formTema.controls[campo]);
+  }
+
+  erroresComentario(): string[] {
+    return mensajesError(this.formComentario);
+  }
+
+  editarTema(): void {
+    const t = this.tema();
+    if (!t) return;
+    this.formTema.setValue({ categoriaId: t.categoriaId, titulo: t.titulo, contenido: t.contenido });
+    this.editandoTema.set(true);
+  }
+
+  guardarTema(): void {
+    this.formTema.markAllAsTouched();
+    if (this.formTema.invalid) return;
+    this.facade.editarTema(Number(this.id()), this.formTema.getRawValue()).subscribe(r => {
+      this.avisos.resultado(r);
+      if (r.ok) this.editandoTema.set(false);
+    });
+  }
+
+  editarComentario(id: number, contenido: string): void {
+    this.formComentario.setValue(contenido);
+    this.editandoComentario.set(id);
+  }
+
+  guardarComentario(): void {
+    const id = this.editandoComentario();
+    this.formComentario.markAsTouched();
+    if (id === null || this.formComentario.invalid) return;
+    this.facade.editarComentario(id, this.formComentario.value).subscribe(r => {
+      this.avisos.resultado(r);
+      if (r.ok) this.editandoComentario.set(null);
     });
   }
 

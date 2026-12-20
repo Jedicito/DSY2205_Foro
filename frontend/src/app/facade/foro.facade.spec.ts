@@ -221,6 +221,35 @@ describe('ForoFacade', () => {
       expect(facade.temasVisibles().some(t => t.id === 9)).toBe(false);
     });
 
+    it('editar un tema y un comentario reemplaza el contenido en el store', async () => {
+      await resultado(facade.cargarForo());
+      await resultado(facade.cargarTema(1));
+
+      const r = await resultado(facade.editarTema(1, { titulo: ' Título editado ', contenido: ' Contenido editado ', categoriaId: 2 }));
+      expect(r).toMatchObject({ ok: true, mensaje: 'Tema actualizado.' });
+      expect(apis.foro.editarTema).toHaveBeenCalledWith(1, { titulo: 'Título editado', contenido: 'Contenido editado', categoriaId: 2 });
+      expect(facade.tema()?.titulo).toBe('Título editado');
+      expect(facade.temasVisibles().find(t => t.id === 1)?.titulo).toBe('Título editado');
+
+      expect((await resultado(facade.editarComentario(1, ' Corregido '))).mensaje).toBe('Comentario actualizado.');
+      expect(facade.comentarios().find(c => c.id === 1)?.contenido).toBe('Corregido');
+    });
+
+    it('solo el autor puede editar', () => {
+      expect(facade.puedeEditar('jperez')).toBe(true);
+      expect(facade.puedeEditar('admin')).toBe(false);
+      facade.logout();
+      expect(facade.puedeEditar('jperez')).toBe(false);
+    });
+
+    it('editar sin sesión no llama a la API', async () => {
+      facade.logout();
+      expect((await resultado(facade.editarTema(1, { titulo: 't', contenido: 'c', categoriaId: 1 }))).ok).toBe(false);
+      expect((await resultado(facade.editarComentario(1, 'hola'))).ok).toBe(false);
+      expect(apis.foro.editarTema).not.toHaveBeenCalled();
+      expect(apis.foro.editarComentario).not.toHaveBeenCalled();
+    });
+
     it('publicar o comentar sin sesión no llama a la API', async () => {
       facade.logout();
       expect((await resultado(facade.publicarTema({ titulo: 't', contenido: 'c', categoriaId: 1 }))).ok).toBe(false);
