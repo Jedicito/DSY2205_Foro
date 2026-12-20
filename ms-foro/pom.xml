@@ -20,7 +20,7 @@
     <properties>
         <!-- Se compila para Java 21: corre en cualquier JDK 21 o superior -->
         <java.version>21</java.version>
-        <!-- SonarQube local: mvnw verify sonar:sonar (el token se lee de la variable SONAR_TOKEN) -->
+        <!-- SonarQube local: mvnw verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar (token en la variable SONAR_TOKEN) -->
         <sonar.host.url>http://localhost:9000</sonar.host.url>
         <sonar.projectKey>tecnoforo-ms-foro</sonar.projectKey>
         <sonar.projectName>TecnoForo - ms-foro</sonar.projectName>
