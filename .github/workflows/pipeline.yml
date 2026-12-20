@@ -1,0 +1,71 @@
+# ------------------------------------------------------------------
+# Pipeline CI/CD de TecnoForo
+#  1. Pruebas unitarias + cobertura (JaCoCo) de los 3 microservicios
+#  2. Pruebas unitarias + cobertura (Vitest) y build del frontend
+#  3. Si todo pasa (en main): construye las 4 imágenes Docker y las
+#     publica en GitHub Container Registry (ghcr.io)
+# El despliegue se hace en GitHub Codespaces con docker-compose.yml.
+# No usa secretos propios: GITHUB_TOKEN lo entrega GitHub en cada ejecución.
+# ------------------------------------------------------------------
+name: Pipeline CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  backend:
+    name: Pruebas ${{ matrix.servicio }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        servicio: [ms-usuarios, ms-foro, ms-moderacion]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Pruebas y cobertura (mvn verify)
+        working-directory: ${{ matrix.servicio }}
+        run: sh mvnw -B verify
+
+  frontend:
+    name: Pruebas y build del frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Pruebas y cobertura (Vitest)
+        run: npm run test:coverage
+      - run: npx ng build
+
+  imagenes:
+    name: Imágenes Docker -> ghcr.io
+    needs: [backend, frontend]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Login en GitHub Container Registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Construir las 4 imágenes
+        run: docker compose build
+      - name: Publicar las imágenes
+        run: docker compose push

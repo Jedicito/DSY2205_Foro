@@ -1,0 +1,51 @@
+# ------------------------------------------------------------------
+# TecnoForo en Docker: 3 microservicios + frontend (nginx)
+#
+#   docker compose up -d --build     # construye y levanta todo
+#   docker compose ps                # estado
+#   docker compose logs -f ms-foro   # logs de un servicio
+#   docker compose down              # detiene todo
+#
+# Requisito: la carpeta config/ con oracle.properties y el Wallet
+# (no están en git). Se monta en modo solo lectura; las imágenes no
+# contienen credenciales.
+#
+# Solo se publica el puerto 8080 (frontend). Los microservicios quedan
+# en la red interna y se llega a ellos por /api/** a través de nginx.
+# Las imágenes también las publica el pipeline de GitHub Actions en
+# GitHub Container Registry (ghcr.io).
+# ------------------------------------------------------------------
+name: tecnoforo
+
+services:
+  ms-usuarios:
+    build: ./ms-usuarios
+    image: ghcr.io/jedicito/tecnoforo-ms-usuarios:latest
+    volumes:
+      - ./config:/app/config:ro
+    restart: unless-stopped
+
+  ms-foro:
+    build: ./ms-foro
+    image: ghcr.io/jedicito/tecnoforo-ms-foro:latest
+    volumes:
+      - ./config:/app/config:ro
+    restart: unless-stopped
+
+  ms-moderacion:
+    build: ./ms-moderacion
+    image: ghcr.io/jedicito/tecnoforo-ms-moderacion:latest
+    volumes:
+      - ./config:/app/config:ro
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    image: ghcr.io/jedicito/tecnoforo-frontend:latest
+    ports:
+      - "8080:80"
+    depends_on:
+      - ms-usuarios
+      - ms-foro
+      - ms-moderacion
+    restart: unless-stopped
