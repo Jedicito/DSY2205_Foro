@@ -67,5 +67,10 @@ jobs:
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: Construir las 4 imágenes
         run: docker compose build
+      # Una imagen a la vez: las tres de Spring Boot comparten capas y, en paralelo,
+      # ghcr.io rechaza las copias de capas entre paquetes recién creados.
       - name: Publicar las imágenes
-        run: docker compose push
+        run: |
+          for servicio in frontend ms-usuarios ms-foro ms-moderacion; do
+            docker compose push "$servicio" || { sleep 10; docker compose push "$servicio"; }
+          done
