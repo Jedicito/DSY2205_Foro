@@ -148,9 +148,9 @@ describe('Páginas del foro', () => {
       p.pagina.guardarComentario();
       expect(p.apis.foro.editarComentario).not.toHaveBeenCalled();
 
+      // Se envía con el botón Guardar del formulario (submit real, sin recargar la página)
       p.pagina.formComentario.setValue('Comentario corregido');
-      p.pagina.guardarComentario();
-      await p.refrescar();
+      await p.clic('form[aria-label="Editar comentario"] button[type=submit]');
       expect(p.apis.foro.editarComentario).toHaveBeenCalledWith(1, 'Comentario corregido');
       expect(p.pagina.editandoComentario()).toBeNull();
       expect(p.texto()).toContain('(editado)');

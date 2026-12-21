@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { FormBuilder, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ForoFacade } from '../facade/foro.facade';
 import { AvisosService } from '../servicios/avisos.service';
@@ -108,8 +108,8 @@ import { mensajesError, noSoloEspacios } from '../validadores/validadores';
                   </div>
                 </div>
                 @if (editandoComentario() === c.id) {
-                  <form class="mt-2" (ngSubmit)="guardarComentario()" novalidate aria-label="Editar comentario">
-                    <textarea rows="2" class="form-control form-control-sm" [formControl]="formComentario"
+                  <form class="mt-2" [formGroup]="formEdicion" (ngSubmit)="guardarComentario()" novalidate aria-label="Editar comentario">
+                    <textarea rows="2" class="form-control form-control-sm" formControlName="contenido"
                               aria-label="Nuevo texto del comentario" [class.is-invalid]="erroresComentario().length"></textarea>
                     @for (m of erroresComentario(); track m) { <div class="invalid-feedback">{{ m }}</div> }
                     <div class="d-flex gap-2 mt-2">
@@ -224,6 +224,9 @@ export class TemaPage {
     nonNullable: true,
     validators: [Validators.required, Validators.minLength(2), Validators.maxLength(1000), noSoloEspacios()],
   });
+
+  /** El formulario de edición necesita su FormGroup para que (ngSubmit) no recargue la página. */
+  readonly formEdicion = new FormGroup({ contenido: this.formComentario });
 
   erroresTema(campo: 'titulo' | 'contenido'): string[] {
     return mensajesError(this.formTema.controls[campo]);
